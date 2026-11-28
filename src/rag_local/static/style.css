@@ -115,6 +115,8 @@ button[aria-disabled="true"] { opacity: .6; cursor: progress; }
 .appui p { margin: 0; }
 .appui blockquote { margin: .25rem 0 0; font-style: italic; }
 .appui.non-appuyee { border-left-color: var(--alerte); color: var(--alerte); font-weight: 600; }
+.appui.a-verifier { border-left-color: var(--alerte); }
+.appui .avertissement { margin-top: .5rem; color: var(--alerte); font-weight: 600; }
 
 mark { background: var(--surligne); color: var(--texte); padding: 0 .1em; }
 

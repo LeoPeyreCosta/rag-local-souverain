@@ -134,6 +134,9 @@ def test_indexer_demander_verifier(commande, capsys):
     assert "Vous avez droit à 25 jours." in sortie and "[1] conges.md" in sortie
     assert "Phrase qui appuie la réponse [1] conges.md" in sortie
     assert "« Un agent a droit à 25 jours de congés annuels »" in sortie
+    assert "Attention" not in sortie
+    commande("demander", "Combien de jours de congés pour mon frère ?")
+    assert "Attention : le passage cité ne parle pas de « frère »" in capsys.readouterr().out
     commande("demander", "Quel est le salaire du maire ?")
     sortie = capsys.readouterr().out
     assert REFUS in sortie and "Passages consultés" not in sortie  # pas de sources pour un refus
@@ -161,11 +164,17 @@ def test_evaluer_la_recherche(monkeypatch, tmp_path, documents, capsys):
         "id": "q1", "question": "jours de congés annuels", "source": "conges.md",
         "preuve": "25 jours de congés", "mots_cles": [["25"]],
     }, ensure_ascii=False) + "\n", encoding="utf-8")
+    deplacees = tmp_path / "deplacees.jsonl"
+    deplacees.write_text(json.dumps({"id": "d1", "depuis": "q1", "question": "jours de RTT annuels"}) + "\n",
+                         encoding="utf-8")
     cli.main([
         "evaluer", "--questions", str(questions), "--documents-evaluation", str(documents),
-        "--embeddings", "bge-m3", "--details",
+        "--embeddings", "bge-m3", "--details", "--deplacees", str(deplacees),
     ])
     sortie = capsys.readouterr().out
     assert "| bge-m3 | 1/1 (100%) | 1/1 (100%) | 1,00 |" in sortie
     assert "| bge-m3 | 1/1 (100%) | 0 | 0 |" in sortie
     assert "| bge-m3 | 1/1 (100%) | 1/1 (100%) | – |" in sortie  # appui juste, rien à signaler
+    assert "| bge-m3 | – | – | 0/1 (0%) |" in sortie  # contrôle : rien à signaler, pas de fausse alerte
+    assert "Contrôle seul : 1 questions déplacées" in sortie
+    assert "| bge-m3 | 0/1 (0%) | 1/1 (100%) |" in sortie

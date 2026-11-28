@@ -28,7 +28,7 @@ from .config import Reglages
 from .documents import EXTENSIONS, lire_documents
 from .index import Index
 from .ollama import ClientOllama, Modeles
-from .reponse import appuyer, est_un_refus, rechercher, repondre
+from .reponse import appuyer, controler, est_un_refus, rechercher, repondre
 
 STATIQUE = Path(__file__).parent / "static"
 TAILLE_MAX = 20 * 1024 * 1024  # octets par fichier déposé
@@ -117,10 +117,14 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                 if not refus:
                     yield _ligne({"type": "verification"})
                     _, appui = appuyer(recherche, reponse, modeles)
-                    yield _ligne({"type": "appui", **(
-                        {"trouve": True, "rang": appui.rang, "debut": appui.debut, "fin": appui.fin}
-                        if appui else {"trouve": False}
-                    )})
+                    if appui:
+                        passage = recherche.passages[appui.rang - 1][1].texte
+                        yield _ligne({
+                            "type": "appui", "trouve": True, "rang": appui.rang, "debut": appui.debut,
+                            "fin": appui.fin, "absents": controler(question, passage, modeles),
+                        })
+                    else:
+                        yield _ligne({"type": "appui", "trouve": False})
                 yield _ligne({
                     "type": "fin",
                     "refus": refus,

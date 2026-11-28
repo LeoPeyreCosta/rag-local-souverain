@@ -18,15 +18,18 @@ from .config import Reglages
 from .documents import lire_documents
 from .evaluation import (
     lire_questions,
+    mesurer_controle,
     mesurer_recherche,
     mesurer_reponses,
     tableau_appuis,
+    tableau_controle,
+    tableau_controle_seul,
     tableau_recherche,
     tableau_reponses,
 )
 from .index import Index
 from .ollama import ClientOllama
-from .reponse import appuyer, est_un_refus, rechercher, repondre
+from .reponse import appuyer, avertissement, controler, est_un_refus, rechercher, repondre
 
 
 def _reglages(args: argparse.Namespace) -> Reglages:
@@ -94,6 +97,9 @@ def _demander(args: argparse.Namespace) -> None:
             passage = recherche.passages[appui.rang - 1][1]
             cite = " ".join(passage.texte[appui.debut : appui.fin].split())
             print(f"Phrase qui appuie la réponse [{appui.rang}] {passage.source} :\n  « {cite} »\n")
+            absents = controler(args.question, passage.texte, client)
+            if absents:
+                print(f"Attention : {avertissement(absents)}\n")
         else:
             print("Réponse non vérifiée : aucune phrase des passages n'a pu lui être rattachée.\n")
         print("Passages consultés (du plus au moins proche) :")
@@ -125,13 +131,17 @@ def _evaluer(args: argparse.Namespace) -> None:
     reglages = _reglages(args)
     questions = lire_questions(Path(args.questions))
     documents = lire_documents(Path(args.documents_evaluation))
-    recherches, reponses = [], []
+    deplacees = lire_questions(Path(args.deplacees)) if args.deplacees else []
+    recherches, reponses, controles = [], [], []
     for modele in args.embeddings.split(","):
         client = _client(reglages, modele)
         index, _ = Index.construire(documents, client, None, reglages.taille_passage, reglages.chevauchement)
         recherches.append(mesurer_recherche(questions, index, client, reglages.nb_passages))
+        if deplacees:
+            controles.append(mesurer_controle(questions, deplacees, index, client))
         if not args.sans_reponses:
-            reponses.append(mesurer_reponses(questions, index, client, reglages.nb_passages, not args.sans_appui))
+            reponses.append(mesurer_reponses(questions, index, client, reglages.nb_passages,
+                                             not args.sans_appui, not args.sans_controle))
     avec = sum(1 for q in questions if q["preuve"])
     print(f"{len(questions)} questions ({avec} avec réponse dans les documents), "
           f"{len(documents)} documents, {len(index.passages)} passages\n")
@@ -142,11 +152,21 @@ def _evaluer(args: argparse.Namespace) -> None:
         if not args.sans_appui:
             print()
             print(tableau_appuis(reponses))
+            if not args.sans_controle:
+                print()
+                print(tableau_controle(reponses))
+    if controles:
+        print(f"\nContrôle seul : {len(deplacees)} questions déplacées\n")
+        print(tableau_controle_seul(controles))
     if args.details:
         for mesure in recherches:
             if mesure.rates:
                 print(f"\nRecherche ({mesure.modele}), passage absent des {reglages.nb_passages} premiers :")
                 print("\n".join(f"  - {r}" for r in mesure.rates))
+        for mesure_controle in controles:
+            if mesure_controle.details:
+                print(f"\nContrôle seul ({mesure_controle.modele}) :")
+                print("\n".join(f"  - {d}" for d in mesure_controle.details))
         for mesure_reponses in reponses:
             if mesure_reponses.erreurs:
                 print(f"\nRéponses ({mesure_reponses.modele}) :")
@@ -175,11 +195,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--port", type=int, default=8000)
     p.set_defaults(f=_serveur)
     p = sous.add_parser("evaluer", help="mesurer la recherche et les réponses")
-    p.add_argument("--questions", default="corpus/developpement/questions.jsonl")
+    p.add_argument("--questions", default="corpus/developpement/questions.jsonl",
+                   help="un fichier de questions, ou plusieurs séparés par des virgules")
     p.add_argument("--documents-evaluation", default="corpus/documents")
     p.add_argument("--embeddings", default="bge-m3,nomic-embed-text", help="modèles d'embeddings à comparer")
     p.add_argument("--sans-reponses", action="store_true", help="mesurer la recherche seulement (rapide)")
     p.add_argument("--sans-appui", action="store_true", help="ne pas vérifier les réponses par une citation")
+    p.add_argument("--sans-controle", action="store_true", help="ne pas contrôler les mots de la question")
+    p.add_argument("--deplacees", help="questions déplacées : mesurer le contrôle seul (voir corpus/README.md)")
     p.add_argument("--details", action="store_true")
     p.set_defaults(f=_evaluer)
 

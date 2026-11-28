@@ -5,14 +5,27 @@ import pytest
 from conftest import ModelesFactices, question_posee
 
 from rag_local.documents import decouper, lire_documents
-from rag_local.evaluation import correspond, lire_questions, mesurer_recherche, mesurer_reponses, tableau_appuis
+from rag_local.evaluation import (
+    correspond,
+    lire_questions,
+    mesurer_controle,
+    mesurer_recherche,
+    mesurer_reponses,
+    tableau_appuis,
+    tableau_controle,
+    tableau_controle_seul,
+)
 from rag_local.index import Index, Passage
 from rag_local.reponse import (
+    CONSIGNE_CONTROLE,
     REFUS,
     appuyer,
+    avertissement,
+    controler,
     est_un_refus,
     localiser,
     messages,
+    mots_absents,
     normaliser,
     rechercher,
     repondre,
@@ -183,6 +196,48 @@ def test_citation_illisible(documents, modeles):
     assert appuyer(recherche, "25 jours.", modeles) == ("", None)
 
 
+# ---------------------------------------------------------------- contrôle
+PASSAGE_ABSENCES = "Mariage ou PACS de l'agent : cinq jours ouvrables. La paie est versée le 27 de chaque mois."
+
+
+def test_mots_de_la_question_absents_du_passage():
+    assert mots_absents("Combien de jours de congé pour le mariage de mon frère ?", PASSAGE_ABSENCES) == ["congé", "frère"]
+    assert mots_absents("Combien de jours pour mon mariage ?", PASSAGE_ABSENCES) == []
+    # Même début de mot : « remboursement » et « remboursé ».
+    assert mots_absents("Quel remboursement pour un repas ?", "Un repas est remboursé 20 euros.") == []
+    # Nombres, mots génériques et mots de moins de trois lettres ignorés ; un mot répété compte une fois.
+    assert mots_absents("Combien de temps faut-il, 15 ou 20 jours, au CCAS ? Au CCAS ?", "Rien.") == ["CCAS"]
+
+
+def test_controle_des_mots():
+    modeles = ModelesFactices("x", equivalents=lambda messages, mots: {"salaire": "paie", "frère": ""})
+    assert controler("Quel jour le salaire est-il versé ?", PASSAGE_ABSENCES, modeles) == []
+    demande = modeles.demandes_json[-1]
+    assert demande[0]["content"] == CONSIGNE_CONTROLE and demande[1]["content"].endswith("MOTS : salaire")
+    assert controler("Combien de jours pour le mariage de mon frère ?", PASSAGE_ABSENCES, modeles) == ["frère"]
+    # Sans mot absent, le modèle n'est pas interrogé.
+    assert controler("Combien de jours pour mon mariage ?", PASSAGE_ABSENCES, modeles) == []
+    assert len(modeles.demandes_json) == 2
+    # Une expression qui n'est pas dans le passage, ou un « aucun », ne compte pas.
+    for expression in ("le frère de l'agent", "aucun équivalent", "Rien"):
+        modeles.equivalents = lambda messages, mots, e=expression: {"frère": e}
+        assert controler("Le mariage de mon frère ?", PASSAGE_ABSENCES, modeles) == ["frère"]
+    modeles.equivalents = lambda messages, mots: {"frère": "PACS de l'agent"}  # le modèle se trompe : non vu
+    assert controler("Le mariage de mon frère ?", PASSAGE_ABSENCES, modeles) == []
+
+
+def test_controle_illisible():
+    modeles = ModelesFactices("x")
+    for brut in ("pas du JSON", "[]"):
+        modeles.repondre_json = lambda messages, schema, b=brut: b
+        assert controler("Le mariage de mon frère ?", PASSAGE_ABSENCES, modeles) == ["frère"]
+
+
+def test_avertissement():
+    assert avertissement(["frère"]).startswith("le passage cité ne parle pas de « frère », même sous un autre nom.")
+    assert "« RTT » ni « cadre »" in avertissement(["RTT", "cadre"])
+
+
 # ------------------------------------------------------------- évaluation
 def test_correspondance_des_mots_cles():
     assert correspond("Vous avez droit à 25 jours.", [["25"]])
@@ -226,8 +281,39 @@ def test_mesures_de_recherche_et_de_reponse(documents):
     assert (mesure.erronees, mesure.erronees_signalees) == (2, 1)  # q3 signalée, q5 pas
     assert any(a.startswith("erronée, appuyée hors de la preuve — q5") for a in mesure.appuis)
     assert "| faux | 1/1 (100%) | 1/1 (100%) | 1/2 (50%) |" in tableau_appuis([mesure])
+    # Contrôle : q5 cite une phrase réelle, mais le passage ne parle ni de salaire ni de maire.
+    assert (mesure.controlees, mesure.controles_modele) == (2, 1)  # q1 : tous ses mots sont dans le passage
+    assert (mesure.erronees_alertees, mesure.justes_alertees) == (1, 0)
+    assert any(a.startswith("contrôle : erronée, signalée (absents : salaire, maire) — q5") for a in mesure.appuis)
+    assert "| faux | 1/2 (50%) | 2/2 (100%) | 0/1 (0%) |" in tableau_controle([mesure])
+    assert len(modeles.demandes_json) == 4  # 3 citations, 1 contrôle
+    sans_controle = mesurer_reponses(questions, index, modeles, k=1, controle=False)
+    assert sans_controle.controlees == 0 and sans_controle.erronees_signalees == 1
     sans = mesurer_reponses(questions, index, modeles, k=1, appui=False)
-    assert sans.justes == 1 and sans.justes_appuyees == 0 and len(modeles.demandes_json) == 3
+    assert sans.justes == 1 and sans.justes_appuyees == 0 and len(modeles.demandes_json) == 7
+
+
+def test_controle_mesure_seul(documents, modeles):
+    questions = [
+        {"id": "q1", "question": "jours de congés annuels", "preuve": "25 jours de congés", "mots_cles": [["25"]]},
+        {"id": "q2", "question": "prime de fin d'année", "preuve": None, "mots_cles": None},
+    ]
+    deplacees = [{"id": "d1", "depuis": "q1", "question": "jours de RTT annuels"}]
+    index, _ = Index.construire(lire_documents(documents), modeles)
+    mesure = mesurer_controle(questions, deplacees, index, modeles)
+    assert (mesure.origines, mesure.origines_signalees, mesure.deplacees, mesure.deplacees_signalees) == (1, 0, 1, 1)
+    assert "| faux | 0/1 (0%) | 1/1 (100%) |" in tableau_controle_seul([mesure])
+    modeles.equivalents = lambda messages, mots: {mot: "congés" for mot in mots}  # « RTT » rendu par « congés »
+    mesure = mesurer_controle(questions, deplacees, index, modeles)
+    assert mesure.deplacees_signalees == 0 and mesure.details == ["non signalée — d1 : jours de RTT annuels"]
+    with pytest.raises(ValueError, match="q9 absente"):
+        mesurer_controle(questions, [{"id": "d2", "depuis": "q9", "question": "?"}], index, modeles)
+
+
+def test_questions_de_plusieurs_fichiers(tmp_path):
+    for nom, ident in (("a.jsonl", "a1"), ("b.jsonl", "b1")):
+        (tmp_path / nom).write_text(json.dumps({"id": ident}) + "\n\n", encoding="utf-8")
+    assert [q["id"] for q in lire_questions(f"{tmp_path / 'a.jsonl'},{tmp_path / 'b.jsonl'}")] == ["a1", "b1"]
 
 
 def test_preuve_absente_de_l_index(documents, modeles):
@@ -252,6 +338,15 @@ def test_corpus_bien_forme(fichier):
         texte = (CORPUS / "documents" / q["source"]).read_text(encoding="utf-8")
         assert any(normaliser(q["preuve"]) in normaliser(p) for p in decouper(texte)), q["id"]
         assert q["mots_cles"] and all(q["mots_cles"])
+
+
+def test_questions_deplacees_bien_formees():
+    """Chaque question déplacée part d'une question du corpus qui a une réponse."""
+    origines = {q["id"]: q for f in CORPUS.glob("*/questions.jsonl") for q in lire_questions(f)}
+    deplacees = lire_questions(CORPUS / "developpement" / "deplacees.jsonl")
+    assert deplacees and len({d["id"] for d in deplacees}) == len(deplacees)
+    for d in deplacees:
+        assert origines[d["depuis"]]["preuve"] and not d["depuis"].startswith("c3-"), d["id"]
 
 
 def test_passages_reprennent_en_debut_de_ligne():

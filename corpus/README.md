@@ -19,6 +19,7 @@ ne peut pas les connaître sans lire les documents.
 |---|---|
 | `documents/` | 8 documents : accueil des nouveaux agents, frais de déplacement, télétravail, congés, sécurité informatique, accueil du public, protection des données, plan canicule |
 | `developpement/questions.jsonl` | 40 questions (34 avec réponse, 6 sans) ayant servi à mettre au point l'outil |
+| `developpement/deplacees.jsonl` | 18 questions « déplacées », qui ont servi à mettre au point le contrôle des mots : une question des trois premiers jeux dont on change la personne, le lieu ou l'objet (« le mariage de ma sœur » au lieu de « mon mariage »). Le passage qui répondait à la question d'origine ne répond plus |
 | `controle/questions.jsonl` | questions écrites après le gel du code, évaluées telles quelles |
 | `controle-2/questions.jsonl` | 27 questions (21 avec réponse, 6 sans) sur des faits qu'aucune autre question n'interroge, versées avant d'écrire la vérification des réponses par citation et avant toute mesure |
 | `controle-3/questions.jsonl` | 34 questions (22 avec réponse, 12 sans), versées avant toute correction visant les réponses inventées et avant toute mesure. Les questions avec réponse portent sur des faits qu'aucune autre question n'interroge ; plusieurs ressemblent à un piège mais trouvent leur réponse dans les documents (décès d'un parent, badge volé). La plupart des questions sans réponse frôlent un fait présent (décès d'un grand-parent, badge cassé, congés à temps partiel) |

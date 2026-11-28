@@ -18,6 +18,16 @@ Indicateurs :
   retrouvée dans les passages ? Pour une réponse juste, contient-elle la
   preuve ? Une réponse fausse ou inventée est-elle signalée comme non
   appuyée ?
+* **contrôle des mots** (réponses appuyées) : le passage cité parle-t-il de
+  ce que demande la question ? On compte les réponses fausses ou inventées
+  qu'il signale en plus, et les réponses justes qu'il signale à tort. Les
+  deux lectures, sans et avec le contrôle, portent sur les mêmes réponses.
+
+Le contrôle se mesure aussi seul (``mesurer_controle``) sur des questions
+« déplacées » : une question du corpus dont on change la personne, le lieu
+ou l'objet (« le mariage de ma sœur » au lieu de « mon mariage »). Le
+passage qui contenait la réponse ne répond plus : il doit être signalé
+pour la question déplacée, et pas pour la question d'origine.
 """
 
 from __future__ import annotations
@@ -28,14 +38,18 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .index import Index
+from .index import Index, Passage
 from .ollama import Modeles
-from .reponse import appuyer, est_un_refus, normaliser, rechercher, repondre
+from .reponse import appuyer, controler, est_un_refus, mots_absents, normaliser, rechercher, repondre
 
 
-def lire_questions(chemin: Path) -> list[dict]:
-    lignes = Path(chemin).read_text(encoding="utf-8").splitlines()
-    return [json.loads(ligne) for ligne in lignes if ligne.strip()]
+def lire_questions(chemin: Path | str) -> list[dict]:
+    """Questions d'un fichier JSONL, ou de plusieurs séparés par des virgules."""
+    questions = []
+    for fichier in str(chemin).split(","):
+        lignes = Path(fichier.strip()).read_text(encoding="utf-8").splitlines()
+        questions += [json.loads(ligne) for ligne in lignes if ligne.strip()]
+    return questions
 
 
 def correspond(texte: str, groupes: list[list[str]]) -> bool:
@@ -99,6 +113,12 @@ class MesureReponses:
     erronees_signalees: int = 0  # réponses fausses ou inventées sans appui
     duree_appui_s: float = 0.0
     appuis: list[str] = field(default_factory=list)
+    # contrôle des mots (mesuré si ``controle`` est vrai), sur les réponses appuyées
+    controlees: int = 0  # réponses appuyées passées au contrôle
+    controles_modele: int = 0  # dont le passage n'emploie pas un mot de la question : modèle interrogé
+    justes_alertees: int = 0  # réponses justes appuyées, signalées à tort
+    erronees_alertees: int = 0  # réponses fausses ou inventées appuyées, signalées
+    duree_controle_s: float = 0.0
 
     @property
     def erronees(self) -> int:
@@ -106,7 +126,8 @@ class MesureReponses:
 
 
 def mesurer_reponses(
-    questions: list[dict], index: Index, modeles: Modeles, k: int = 4, appui: bool = True
+    questions: list[dict], index: Index, modeles: Modeles, k: int = 4, appui: bool = True,
+    controle: bool = True,
 ) -> MesureReponses:
     mesure = MesureReponses(index.modele_embeddings)
     for question in questions:
@@ -140,13 +161,27 @@ def mesurer_reponses(
             citation, trouve = appuyer(recherche, texte, modeles)
             mesure.duree_appui_s += time.perf_counter() - depart
             if trouve:
-                cite = " ".join(recherche.passages[trouve.rang - 1][1].texte[trouve.debut : trouve.fin].split())
+                passage = recherche.passages[trouve.rang - 1][1].texte
+                cite = " ".join(passage[trouve.debut : trouve.fin].split())
                 sur_la_preuve = bool(question["preuve"]) and _se_recouvrent(cite, question["preuve"])
                 mesure.justes_appuyees += juste
                 mesure.appuis_sur_la_preuve += juste and sur_la_preuve
                 if not sur_la_preuve:
                     etat = "juste" if juste else "erronée"
                     mesure.appuis.append(f"{etat}, appuyée hors de la preuve — {resume} | « {cite} »")
+                if controle:
+                    depart = time.perf_counter()
+                    absents = controler(question["question"], passage, modeles)
+                    mesure.duree_controle_s += time.perf_counter() - depart
+                    mesure.controlees += 1
+                    mesure.controles_modele += bool(mots_absents(question["question"], passage))
+                    if absents:
+                        mesure.justes_alertees += juste
+                        mesure.erronees_alertees += not juste
+                        etat = "juste, signalée à tort" if juste else "erronée, signalée"
+                        mesure.appuis.append(f"contrôle : {etat} (absents : {', '.join(absents)}) — {resume}")
+                    elif not juste:
+                        mesure.appuis.append(f"contrôle : erronée, non signalée — {resume} | « {cite} »")
             else:
                 mesure.erronees_signalees += not juste
                 if juste:
@@ -208,4 +243,82 @@ def tableau_appuis(mesures: list[MesureReponses]) -> str:
             f"| {_part(m.erronees_signalees, m.erronees)} "
             f"| {m.duree_appui_s / verifiees:.1f} s |".replace(".", ",") if verifiees else ""
         )
+    return "\n".join(lignes)
+
+
+def tableau_controle(mesures: list[MesureReponses]) -> str:
+    lignes = [
+        "| Embeddings | Réponses fausses ou inventées signalées : citation seule | citation et contrôle "
+        "| Réponses justes signalées à tort par le contrôle | Durée du contrôle |",
+        "|---|---|---|---|---|",
+    ]
+    for m in mesures:
+        lignes.append(
+            f"| {m.modele} | {_part(m.erronees_signalees, m.erronees)} "
+            f"| {_part(m.erronees_signalees + m.erronees_alertees, m.erronees)} "
+            f"| {_part(m.justes_alertees, m.justes_appuyees)} "
+            f"| {m.duree_controle_s / m.controlees:.1f} s |".replace(".", ",") if m.controlees else ""
+        )
+    return "\n".join(lignes)
+
+
+# ------------------------------------------------- contrôle, mesuré seul
+@dataclass
+class MesureControle:
+    modele: str
+    origines: int = 0
+    origines_signalees: int = 0  # signalées à tort : le passage répond
+    deplacees: int = 0
+    deplacees_signalees: int = 0
+    duree_s: float = 0.0
+    details: list[str] = field(default_factory=list)
+
+
+def passage_de_la_preuve(question: dict, index: Index) -> Passage:
+    preuve = normaliser(question["preuve"])
+    for passage in index.passages:
+        if preuve in normaliser(passage.texte):
+            return passage
+    raise ValueError(f"{question['id']} : preuve introuvable dans l'index : {question['preuve']!r}")
+
+
+def mesurer_controle(questions: list[dict], deplacees: list[dict], index: Index, modeles: Modeles) -> MesureControle:
+    """Le contrôle sur le passage qui contient la preuve : il ne doit rien
+    signaler pour la question d'origine, et signaler la question déplacée.
+    Mesure le contrôle seul, sans dépendre de la réponse du modèle."""
+    mesure = MesureControle(index.modele_embeddings)
+    par_id = {q["id"]: q for q in questions}
+    depart = time.perf_counter()
+    for question in questions:
+        if not question["preuve"]:
+            continue
+        mesure.origines += 1
+        absents = controler(question["question"], passage_de_la_preuve(question, index).texte, modeles)
+        if absents:
+            mesure.origines_signalees += 1
+            mesure.details.append(f"signalée à tort — {question['id']} : {question['question']} "
+                                  f"(absents : {', '.join(absents)})")
+    for deplacee in deplacees:
+        if deplacee["depuis"] not in par_id:
+            raise ValueError(f"{deplacee['id']} : question d'origine {deplacee['depuis']} absente des questions")
+        mesure.deplacees += 1
+        passage = passage_de_la_preuve(par_id[deplacee["depuis"]], index)
+        absents = controler(deplacee["question"], passage.texte, modeles)
+        if absents:
+            mesure.deplacees_signalees += 1
+        else:
+            mesure.details.append(f"non signalée — {deplacee['id']} : {deplacee['question']}")
+    mesure.duree_s = time.perf_counter() - depart
+    return mesure
+
+
+def tableau_controle_seul(mesures: list[MesureControle]) -> str:
+    lignes = [
+        "| Embeddings | Questions d'origine signalées à tort | Questions déplacées signalées |",
+        "|---|---|---|",
+    ]
+    lignes += [
+        f"| {m.modele} | {_part(m.origines_signalees, m.origines)} | {_part(m.deplacees_signalees, m.deplacees)} |"
+        for m in mesures
+    ]
     return "\n".join(lignes)

@@ -10,7 +10,9 @@ qui la justifie. Le code cherche cette citation dans les passages, à
 quelques mots près : retrouvée, elle est surlignée pour que l'agent vérifie
 la réponse d'un coup d'œil ; introuvable ou absente, la réponse est
 signalée comme non appuyée. Une citation retrouvée prouve que la phrase
-existe, pas que la réponse en découle.
+existe, pas que la réponse en découle : le contrôle des mots (en fin de
+fichier) signale une réponse dont le passage ne parle pas de ce que la
+question demande.
 """
 
 from __future__ import annotations
@@ -209,3 +211,98 @@ def appuyer(recherche: Recherche, reponse: str, modeles: Modeles) -> tuple[str, 
         return "", None
     citation = demander_citation(recherche, reponse, modeles)
     return citation, localiser(citation, [p for _, p in recherche.passages])
+
+
+# ---------------------------------------------------------------- contrôle
+# Une citation retrouvée prouve que la phrase existe, pas qu'elle réponde à
+# la question : « Mariage ou PACS de l'agent : cinq jours ouvrables » ne dit
+# rien du mariage d'un frère. Le contrôle cherche les mots de la question
+# que le passage cité n'emploie pas (« frère »), puis demande au modèle par
+# quelle expression du passage il les rend (« paie » pour « salaire »).
+# L'expression doit figurer dans le passage : sinon, le mot compte comme
+# absent, et la réponse est signalée à l'agent.
+
+#: Mots qui ne désignent pas ce dont parle la question : mots outils, mots
+#: interrogatifs, verbes et noms que n'importe quelle question emploie.
+MOTS_GENERIQUES = frozenset(normaliser("""
+    a à au aux avec ce ces cet cette d de des du en et est il ils elle elles je j l la le les leur leurs
+    lui m ma me mes mon n ne ni nos notre nous on ou où par pas pour qu que qui quoi s sa se ses si son
+    sur t ta te tes ton tu un une vos votre vous y ça cela ceci dont
+    combien quel quelle quels quelles quand comment pourquoi lequel laquelle
+    être suis es sommes êtes sont été était sera ai as avons avez ont avait aura
+    faire fait fais faut doit dois doivent peut peux peuvent puis pouvoir devoir va vont aller
+    quoi chez entre plus moins très tout tous toute toutes autre autres même
+    jour jours fois temps heure heures date jusqu pendant avant après depuis partir chaque année lieu
+    bout seul moi
+    prendre pris envoyer envoie demander garder garde laisser trouver obtenir joindre saisir poser venir
+    verse touche passe sert reste tient dure veut parle lire refaire reçu attendu signé droit
+    service
+""").split())
+#: Deux mots se correspondent s'ils commencent par les mêmes lettres :
+#: « remboursement » et « rembourse », « télétravailler » et « télétravail ».
+LONGUEUR_RACINE = 5
+
+
+def mots_absents(question: str, passage: str) -> list[str]:
+    """Mots de la question (tels qu'écrits) que le passage n'emploie sous
+    aucune forme. Les mots génériques, les nombres et les mots de moins de
+    trois lettres sont ignorés."""
+    racines = {m[:LONGUEUR_RACINE] for m in normaliser(passage).split()}
+    absents: dict[str, str] = {}
+    for mot, debut, fin in _mots(question):
+        if mot in MOTS_GENERIQUES or len(mot) < 3 or mot.isdigit() or mot[:LONGUEUR_RACINE] in racines:
+            continue
+        absents.setdefault(mot, question[debut:fin])
+    return list(absents.values())
+
+
+CONSIGNE_CONTROLE = (
+    "On te donne une QUESTION, un EXTRAIT de document et des MOTS de la question que l'extrait n'emploie pas. "
+    "Pour chaque mot, recopie l'expression de l'extrait qui désigne exactement la même chose sous un autre nom "
+    "(par exemple « véhicule » pour « voiture », « paie » pour « salaire »). Si l'extrait ne parle pas de cette "
+    "chose, renvoie une chaîne vide. Une chose voisine ne compte pas : pour « Lyon », « Marseille » ne convient pas ; "
+    "pour « directeur », « adjoint » ne convient pas."
+)
+#: Ce que le modèle écrit parfois au lieu de laisser la chaîne vide.
+_NEANT = re.compile(r"\b(?:aucun|aucune|rien|pas de mention|pas mentionne\w*|n est pas)\b")
+
+
+def figure_dans(expression: str, passage: str) -> bool:
+    """Chaque mot (non générique) de l'expression figure dans le passage,
+    sous une forme ou une autre."""
+    racines = {m[:LONGUEUR_RACINE] for m in normaliser(passage).split()}
+    mots = [m for m in normaliser(expression).split() if m not in MOTS_GENERIQUES]
+    return bool(mots) and all(m[:LONGUEUR_RACINE] in racines for m in mots)
+
+
+def controler(question: str, passage: str, modeles: Modeles) -> list[str]:
+    """Mots de la question dont le passage ne parle pas, même sous un autre
+    nom. Liste vide : rien à signaler. Sans mot absent, le modèle n'est pas
+    interrogé."""
+    mots = mots_absents(question, passage)
+    if not mots:
+        return []
+    schema = {"type": "object", "properties": {m: {"type": "string"} for m in mots}, "required": mots}
+    echanges = [
+        {"role": "system", "content": CONSIGNE_CONTROLE},
+        {"role": "user", "content": f"QUESTION : {question}\nEXTRAIT :\n{passage}\nMOTS : {', '.join(mots)}"},
+    ]
+    try:
+        equivalents = json.loads(modeles.repondre_json(echanges, schema))
+    except ValueError:
+        return mots  # réponse illisible : rien ne montre que le passage en parle
+    if not isinstance(equivalents, dict):
+        return mots
+    absents = []
+    for mot in mots:
+        expression = str(equivalents.get(mot) or "").strip()
+        if not expression or _NEANT.search(normaliser(expression)) or not figure_dans(expression, passage):
+            absents.append(mot)
+    return absents
+
+
+def avertissement(absents: list[str]) -> str:
+    """Le message montré à l'agent quand le contrôle signale la réponse."""
+    mots = " ni ".join(f"« {mot} »" for mot in absents)
+    return (f"le passage cité ne parle pas de {mots}, même sous un autre nom. "
+            "Vérifiez que la réponse s'applique bien à votre question.")

@@ -15,12 +15,16 @@ class ModelesFactices:
     textes sont proches s'ils partagent des mots. La réponse est fournie par
     une fonction de la question et des extraits."""
 
-    def __init__(self, vocabulaire: str, reponse=None, modele_embeddings: str = "faux", citation=None):
+    def __init__(self, vocabulaire: str, reponse=None, modele_embeddings: str = "faux", citation=None,
+                 equivalents=None):
         self.vocabulaire = normaliser(vocabulaire).split()
         self.modele_embeddings = modele_embeddings
         self.reponse = reponse or (lambda messages: ["Réponse ", "factice."])
         #: Phrase que le faux modèle cite pour appuyer sa réponse.
         self.citation = citation or (lambda messages: "")
+        #: Contrôle des mots : {mot de la question: expression du passage}.
+        #: Par défaut, aucun équivalent : tous les mots absents sont signalés.
+        self.equivalents = equivalents or (lambda messages, mots: {mot: "" for mot in mots})
         self.textes_vectorises: list[str] = []
         self.demandes_json: list[list[dict]] = []
 
@@ -34,7 +38,9 @@ class ModelesFactices:
 
     def repondre_json(self, messages, schema):
         self.demandes_json.append(messages)
-        return json.dumps({"citation": self.citation(messages)})
+        if "citation" in schema["properties"]:
+            return json.dumps({"citation": self.citation(messages)})
+        return json.dumps(self.equivalents(messages, list(schema["properties"])), ensure_ascii=False)
 
     def disponible(self) -> bool:
         return True

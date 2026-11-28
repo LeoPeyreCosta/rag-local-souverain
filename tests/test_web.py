@@ -51,7 +51,7 @@ def test_question_sans_index_puis_avec(application):
     assert flux[0]["passages"][0]["source"] == "conges.md"
     assert "".join(e["contenu"] for e in flux if e["type"] == "texte") == "Vous avez droit à 25 jours."
     appui = flux[4]
-    assert appui["trouve"] is True and appui["rang"] == 1
+    assert appui["trouve"] is True and appui["rang"] == 1 and appui["absents"] == []
     assert flux[0]["passages"][0]["texte"][appui["debut"] : appui["fin"]] == "Un agent a droit à 25 jours de congés annuels"
     assert flux[-1]["refus"] is False
 
@@ -73,6 +73,13 @@ def test_reponse_non_appuyee_signalee(tmp_path, documents):
     client.post("/api/indexer")
     flux = evenements(client.post("/api/question", json={"question": "Combien de jours de congés ?"}))
     assert {"type": "appui", "trouve": False} in flux and flux[-1]["refus"] is False
+
+
+def test_reponse_dont_le_passage_ne_parle_pas_de_la_question(application):
+    application.post("/api/indexer")
+    flux = evenements(application.post("/api/question", json={"question": "Combien de jours de congés pour mon frère ?"}))
+    appui = next(e for e in flux if e["type"] == "appui")
+    assert appui["trouve"] is True and appui["absents"] == ["frère"]
 
 
 def test_question_vide_ou_trop_longue(application):

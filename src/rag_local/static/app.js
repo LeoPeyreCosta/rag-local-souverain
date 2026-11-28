@@ -157,6 +157,19 @@ function afficherAppui(evenement) {
   const citation = document.createElement("blockquote");
   citation.textContent = cite;
   zone.append(intro, citation);
+  // Le contrôle des mots : la phrase existe, mais parle-t-elle de ce que
+  // demande la question ? (« mariage de l'agent » pour « mariage de mon frère »)
+  const absents = evenement.absents || [];
+  if (absents.length) {
+    zone.classList.add("a-verifier");
+    const alerte = document.createElement("p");
+    alerte.className = "avertissement";
+    const mots = absents.map((mot) => `« ${mot} »`).join(" ni ");
+    alerte.textContent =
+      `Attention : le passage cité ne parle pas de ${mots}, même sous un autre nom. ` +
+      "Vérifiez que la réponse s'applique bien à votre question.";
+    zone.append(alerte);
+  }
 
   // Dans la liste des passages : surligner la phrase et déplier le passage.
   const li = element("sources").children[evenement.rang - 1];
@@ -170,13 +183,16 @@ function afficherAppui(evenement) {
   li.querySelector("details").open = true;
 }
 
-// L'appui tel qu'il sera annoncé : « Phrase qui appuie la réponse (…) : « … » ».
+// L'appui tel qu'il sera annoncé : « Phrase qui appuie la réponse (…) : « … » »,
+// suivi de l'avertissement du contrôle s'il y en a un.
 function texteAppui() {
   const zone = element("appui");
   if (zone.hidden) return "";
   const intro = zone.querySelector("p");
   const citation = zone.querySelector("blockquote");
-  return intro && citation ? `${intro.textContent} « ${citation.textContent} »` : zone.textContent;
+  if (!intro || !citation) return zone.textContent;
+  const alerte = zone.querySelector(".avertissement");
+  return `${intro.textContent} « ${citation.textContent} »${alerte ? ` ${alerte.textContent}` : ""}`;
 }
 
 // L'erreur s'affiche à la place de la réponse, pas ailleurs dans la page.
@@ -244,7 +260,7 @@ function traiter(evenement) {
       reponse.textContent += reponse.textContent ? evenement.contenu : evenement.contenu.trimStart();
       break;
     case "verification":
-      element("duree").textContent = "Recherche de la phrase qui appuie la réponse…";
+      element("duree").textContent = "Vérification de la réponse…";
       break;
     case "appui":
       afficherAppui(evenement);

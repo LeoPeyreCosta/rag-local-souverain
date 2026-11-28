@@ -97,7 +97,7 @@ def _demander(args: argparse.Namespace) -> None:
             passage = recherche.passages[appui.rang - 1][1]
             cite = " ".join(passage.texte[appui.debut : appui.fin].split())
             print(f"Phrase qui appuie la réponse [{appui.rang}] {passage.source} :\n  « {cite} »\n")
-            absents = controler(args.question, passage.texte, client)
+            absents = controler(args.question, passage.texte, client) if args.controle else []
             if absents:
                 print(f"Attention : {avertissement(absents)}\n")
         else:
@@ -189,6 +189,8 @@ def main(argv: list[str] | None = None) -> None:
     sous.add_parser("indexer", parents=[commun], help="indexer les documents").set_defaults(f=_indexer)
     p = sous.add_parser("demander", parents=[commun], help="poser une question")
     p.add_argument("question")
+    p.add_argument("--controle", action="store_true",
+                   help="contrôler les mots de la question (essai, voir le README ; désactivé par défaut)")
     p.set_defaults(f=_demander)
     p = sous.add_parser("serveur", parents=[commun], help="lancer l'interface web")
     p.add_argument("--hote", default="127.0.0.1")

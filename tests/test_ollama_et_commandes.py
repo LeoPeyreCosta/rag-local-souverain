@@ -136,6 +136,8 @@ def test_indexer_demander_verifier(commande, capsys):
     assert "« Un agent a droit à 25 jours de congés annuels »" in sortie
     assert "Attention" not in sortie
     commande("demander", "Combien de jours de congés pour mon frère ?")
+    assert "Attention" not in capsys.readouterr().out  # contrôle désactivé par défaut
+    commande("demander", "Combien de jours de congés pour mon frère ?", "--controle")
     assert "Attention : le passage cité ne parle pas de « frère »" in capsys.readouterr().out
     commande("demander", "Quel est le salaire du maire ?")
     sortie = capsys.readouterr().out

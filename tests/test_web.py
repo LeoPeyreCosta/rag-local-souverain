@@ -75,11 +75,24 @@ def test_reponse_non_appuyee_signalee(tmp_path, documents):
     assert {"type": "appui", "trouve": False} in flux and flux[-1]["refus"] is False
 
 
-def test_reponse_dont_le_passage_ne_parle_pas_de_la_question(application):
-    application.post("/api/indexer")
-    flux = evenements(application.post("/api/question", json={"question": "Combien de jours de congés pour mon frère ?"}))
-    appui = next(e for e in flux if e["type"] == "appui")
-    assert appui["trouve"] is True and appui["absents"] == ["frère"]
+def test_controle_des_mots_desactive_par_defaut(tmp_path, documents):
+    reglages = Reglages()
+    assert reglages.controle_mots is False
+    reglages.dossier_documents = documents
+    reglages.fichier_index = tmp_path / "index.json"
+    modeles = ModelesFactices(
+        "conges agent jours annuels teletravail semaine limite",
+        reponse=lambda msgs: ["Vous avez droit à 25 jours."],
+        citation=lambda msgs: "Un agent a droit à 25 jours de congés annuels.",
+    )
+    client = TestClient(creer_application(reglages, modeles))
+    client.post("/api/indexer")
+    question = {"question": "Combien de jours de congés pour mon frère ?"}
+    appui = next(e for e in evenements(client.post("/api/question", json=question)) if e["type"] == "appui")
+    assert appui["trouve"] is True and appui["absents"] == []
+    reglages.controle_mots = True  # RAG_CONTROLE_MOTS=1
+    appui = next(e for e in evenements(client.post("/api/question", json=question)) if e["type"] == "appui")
+    assert appui["absents"] == ["frère"]
 
 
 def test_question_vide_ou_trop_longue(application):

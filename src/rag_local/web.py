@@ -121,7 +121,8 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                         passage = recherche.passages[appui.rang - 1][1].texte
                         yield _ligne({
                             "type": "appui", "trouve": True, "rang": appui.rang, "debut": appui.debut,
-                            "fin": appui.fin, "absents": controler(question, passage, modeles),
+                            "fin": appui.fin,
+                            "absents": controler(question, passage, modeles) if reglages.controle_mots else [],
                         })
                     else:
                         yield _ligne({"type": "appui", "trouve": False})

@@ -23,6 +23,10 @@ class Reglages:
     modele_embeddings: str = field(default_factory=lambda: _env("EMBED_MODEL", "bge-m3"))
     dossier_documents: Path = field(default_factory=lambda: Path(_env("RAG_DOCUMENTS", "docs")))
     fichier_index: Path = field(default_factory=lambda: Path(_env("RAG_INDEX", "index.json")))
+    #: Contrôle des mots de la question (voir reponse.py). Désactivé par
+    #: défaut : sur le troisième jeu de contrôle, il signalait 5 réponses
+    #: justes sur 13 pour 2 réponses erronées de plus sur 8 (voir le README).
+    controle_mots: bool = field(default_factory=lambda: _env("RAG_CONTROLE_MOTS", "0") == "1")
     #: Nombre de passages donnés au modèle pour répondre.
     nb_passages: int = 4
     taille_passage: int = 500  # caractères

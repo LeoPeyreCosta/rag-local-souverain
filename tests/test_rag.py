@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from conftest import ModelesFactices, question_posee
 
-from rag_local.documents import decouper, fil_des_titres, lire_documents
+from rag_local.documents import decouper, elargir, fil_des_titres, lire_documents, preparer
 from rag_local.evaluation import (
     correspond,
     lire_questions,
@@ -22,6 +22,7 @@ from rag_local.reponse import (
     appuyer,
     avertissement,
     controler,
+    elargir_passages,
     est_un_refus,
     localiser,
     messages,
@@ -88,10 +89,16 @@ def test_index_enregistre_et_relu(tmp_path, documents, modeles):
     relu = Index.charger(chemin)
     assert relu.modele_embeddings == "faux" and len(relu.passages) == 2
     assert relu.empreintes == index.empreintes and relu.en_tetes is False
+    assert relu.textes == index.textes and relu.textes["conges.md"].startswith("# Congés")
+    assert [(p.debut, p.fin) for p in relu.passages] == [(p.debut, p.fin) for p in index.passages]
+    assert relu.passages[0].texte == relu.textes["conges.md"][relu.passages[0].debut : relu.passages[0].fin]
     Index.construire(lire_documents(documents), modeles, en_tetes=True)[0].enregistrer(chemin)
     assert Index.charger(chemin).en_tetes is True
     chemin.write_text(json.dumps({"embed_model": "nomic-embed-text", "chunks": []}), encoding="utf-8")
     assert Index.charger(chemin) is None  # ancien format : à reconstruire
+    chemin.write_text(json.dumps({"version": 2, "modele_embeddings": "faux", "documents": {}, "passages": []}),
+                      encoding="utf-8")
+    assert Index.charger(chemin) is None  # sans positions ni textes
 
 
 # ---------------------------------------------------------------- réponse
@@ -277,6 +284,7 @@ def test_mesures_de_recherche_et_de_reponse(documents):
     assert (recherche.questions, recherche.en_tete, recherche.parmi_k) == (3, 3, 3)
     mesure = mesurer_reponses(questions, index, modeles, k=1)
     assert (mesure.justes, mesure.refus_a_tort, mesure.fausses) == (1, 1, 1)
+    assert mesure.preuves_lues == 3
     assert (mesure.refus_corrects, mesure.inventees) == (1, 1)
     assert any(e.startswith("réponse inventée — q5") for e in mesure.erreurs)
     assert (mesure.justes_appuyees, mesure.appuis_sur_la_preuve) == (1, 1)
@@ -399,3 +407,64 @@ def test_changer_de_decoupage_recalcule_tout(documents, modeles):
     assert index.en_tetes is False
     nouvel_index, bilan = Index.construire(lire_documents(documents), modeles, index, en_tetes=True)
     assert nouvel_index.en_tetes is True and bilan.reutilises == [] and len(bilan.recalcules) == 2
+
+
+# --------------------------------------------------------- contexte élargi
+FICHE_TABLEAU = """# Congés annuels
+
+Chaque agent a droit à 25 jours de congés par an.
+
+## Fractionnement
+
+Des jours en plus si l'agent prend des congés hors saison.
+
+| Jours pris hors saison | Jours en plus |
+|---|---|
+| 5, 6 ou 7 | 1 |
+| 8 et plus | 2 |
+
+## Report
+
+Les congés non pris au 31 décembre sont perdus.
+"""
+
+
+def test_elargir_a_la_section():
+    texte = preparer(FICHE_TABLEAU)
+    debut = texte.index("| 5, 6 ou 7")
+    fin = debut + len("| 5, 6 ou 7 | 1 |")
+    a, b = elargir(texte, debut, fin, 1000)
+    assert texte[a:b].startswith("## Fractionnement") and texte[a:b].endswith("| 8 et plus | 2 |\n\n")
+    # Section plus longue que la limite : une fenêtre autour du passage, coupée en début et en fin de ligne.
+    a, b = elargir(texte, debut, fin, 40)
+    assert texte[a:b] == "|---|---|\n| 5, 6 ou 7 | 1 |"
+    # Un passage à cheval sur deux sections : les deux sections entières.
+    debut = texte.index("| 8 et plus")
+    fin = texte.index("Les congés non pris")
+    a, b = elargir(texte, debut, fin, 1000)
+    assert texte[a:b].startswith("## Fractionnement") and texte[a:b].endswith("perdus.")
+
+
+def test_le_modele_lit_la_section_autour_des_passages(tmp_path):
+    (tmp_path / "conges.md").write_text(FICHE_TABLEAU, encoding="utf-8")
+    modeles = ModelesFactices("saison hors 5 6 7 8 plus")
+    index, _ = Index.construire(lire_documents(tmp_path), modeles, taille=60, chevauchement=10)
+    question = "Combien de jours en plus pour 6 jours pris hors saison ?"
+    seule = rechercher(question, index, modeles, nombre=2)
+    assert seule.passages == seule.trouves and len(seule.passages[0][1].texte) <= 60
+    assert all("| 8 et plus | 2 |" not in p.texte for _, p in seule.passages)  # le tableau est coupé
+
+    elargie = rechercher(question, index, modeles, nombre=2, contexte=1000)
+    assert elargie.trouves == seule.passages
+    assert len(elargie.passages) == 1  # deux passages de la même section : un seul morceau
+    score, morceau = elargie.passages[0]
+    assert score == seule.passages[0][0] and morceau.source == "conges.md"
+    assert morceau.texte.startswith("Congés annuels\n## Fractionnement")  # fil des titres, puis la section
+    assert "| 8 et plus | 2 |" in morceau.texte and "Report" not in morceau.texte
+    extraits = messages(question, [p for _, p in elargie.passages])[1]["content"]
+    assert extraits.count("| 5, 6 ou 7 | 1 |") == 1
+
+
+def test_passage_sans_position_garde_tel_quel():
+    passage = Passage("ancien.md", "Un agent a droit à 25 jours.", [1.0])
+    assert elargir_passages([(0.9, passage)], Index("faux"), 1000) == [(0.9, passage)]

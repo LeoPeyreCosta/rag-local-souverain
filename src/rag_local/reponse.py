@@ -21,9 +21,10 @@ import json
 import re
 import unicodedata
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
+from .documents import avec_fil, elargir
 from .index import Index, Passage
 from .ollama import Modeles
 
@@ -76,17 +77,62 @@ def messages(question: str, passages: list[Passage]) -> list[dict[str, str]]:
 @dataclass
 class Recherche:
     question: str
+    #: Ce que le modèle lit, dans l'ordre de la recherche : les passages
+    #: trouvés, ou les morceaux élargis autour d'eux (voir ``elargir_passages``).
     passages: list[tuple[float, Passage]]
+    #: Les passages trouvés, tels qu'ils sont indexés.
+    trouves: list[tuple[float, Passage]] = field(default_factory=list)
 
 
-def rechercher(question: str, index: Index, modeles: Modeles, nombre: int = 4) -> Recherche:
+def rechercher(question: str, index: Index, modeles: Modeles, nombre: int = 4, contexte: int = 0) -> Recherche:
+    """Les ``nombre`` passages les plus proches de la question ; avec
+    ``contexte``, ce que le modèle lit est élargi autour d'eux, jusqu'à
+    ``contexte`` caractères par passage."""
     if index.modele_embeddings != modeles.modele_embeddings:
         raise ValueError(
             f"L'index a été construit avec {index.modele_embeddings} et la question serait "
             f"vectorisée avec {modeles.modele_embeddings} : réindexez."
         )
     vecteur = modeles.vecteurs([question])[0]
-    return Recherche(question, index.rechercher(vecteur, nombre))
+    trouves = index.rechercher(vecteur, nombre)
+    passages = elargir_passages(trouves, index, contexte) if contexte > 0 else trouves
+    return Recherche(question, passages, trouves)
+
+
+def elargir_passages(trouves: list[tuple[float, Passage]], index: Index, taille_max: int) -> list[tuple[float, Passage]]:
+    """Chaque passage trouvé, élargi aux sections qui l'entourent (voir
+    documents.elargir) et précédé du fil des titres dont il relève. Les
+    morceaux de deux passages voisins d'un même document qui se touchent
+    sont fusionnés, au rang du premier : le modèle ne lit pas deux fois le
+    même texte. Un passage dont la position est inconnue reste tel quel."""
+    # (score, passage trouvé, début, fin) ; début à -1 : passage gardé tel quel.
+    morceaux: list[tuple[float, Passage, int, int]] = []
+    for score, passage in trouves:
+        texte = index.textes.get(passage.source)
+        if texte is None or passage.debut < 0:
+            morceaux.append((score, passage, -1, -1))
+            continue
+        debut, fin = elargir(texte, passage.debut, passage.fin, taille_max)
+        touches = [
+            i for i, (_, autre, a, b) in enumerate(morceaux)
+            if a >= 0 and autre.source == passage.source and debut <= b and a <= fin
+        ]
+        if not touches:
+            morceaux.append((score, passage, debut, fin))
+            continue
+        # Les morceaux déjà retenus ne se touchent pas entre eux : leur union
+        # avec le nouveau n'en touche pas d'autre.
+        premier = morceaux[touches[0]]
+        debut = min([debut] + [morceaux[i][2] for i in touches])
+        fin = max([fin] + [morceaux[i][3] for i in touches])
+        morceaux[touches[0]] = (premier[0], premier[1], debut, fin)
+        for i in reversed(touches[1:]):
+            del morceaux[i]
+    return [
+        (score, passage if debut < 0 else Passage(
+            passage.source, avec_fil(index.textes[passage.source], debut, fin), [], debut=debut, fin=fin))
+        for score, passage, debut, fin in morceaux
+    ]
 
 
 def repondre(recherche: Recherche, modeles: Modeles) -> Iterator[str]:

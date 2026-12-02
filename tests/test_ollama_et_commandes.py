@@ -171,9 +171,14 @@ def test_evaluer_la_recherche(monkeypatch, tmp_path, documents, capsys):
                          encoding="utf-8")
     cli.main([
         "evaluer", "--questions", str(questions), "--documents-evaluation", str(documents),
-        "--embeddings", "bge-m3", "--details", "--deplacees", str(deplacees),
+        "--embeddings", "bge-m3", "--details", "--deplacees", str(deplacees), "--contexte", "1000",
     ])
-    sortie = capsys.readouterr().out
+    capture = capsys.readouterr()
+    sortie = capture.out
+    # Le journal, question par question, sur la sortie d'erreur ; les tableaux restent seuls sur la sortie.
+    assert "[1/1] q1 : juste, appuyée (" in capture.err and "→ Vous avez droit à 25 jours." in capture.err
+    assert "Index : 2 passages" in capture.err and "[1/1]" not in sortie
+    assert "Preuve dans ce que lit le modèle (bge-m3, contexte 1000) : 1/1" in sortie
     assert "| bge-m3 | 1/1 (100%) | 1/1 (100%) | 1,00 |" in sortie
     assert "| bge-m3 | 1/1 (100%) | 0 | 0 |" in sortie
     assert "| bge-m3 | 1/1 (100%) | 1/1 (100%) | – |" in sortie  # appui juste, rien à signaler

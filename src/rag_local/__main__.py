@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import sys
+import time
 from pathlib import Path
 
 from .config import Reglages
@@ -83,7 +84,7 @@ def _demander(args: argparse.Namespace) -> None:
     if index is None:
         sys.exit("Pas d'index. Lancez d'abord : rag-local indexer")
     client = _client(reglages, index.modele_embeddings)
-    recherche = rechercher(args.question, index, client, reglages.nb_passages)
+    recherche = rechercher(args.question, index, client, reglages.nb_passages, reglages.contexte)
     texte = []
     print()
     for morceau in repondre(recherche, client):
@@ -133,16 +134,27 @@ def _evaluer(args: argparse.Namespace) -> None:
     documents = lire_documents(Path(args.documents_evaluation))
     deplacees = lire_questions(Path(args.deplacees)) if args.deplacees else []
     recherches, reponses, controles = [], [], []
+    # Le journal va sur la sortie d'erreur : les tableaux, sur la sortie standard, restent seuls dans
+    # un fichier quand on redirige celle-ci (rag-local evaluer ... > resultats.txt).
+    journal = None if args.silencieux else lambda ligne: print(ligne, file=sys.stderr, flush=True)
     for modele in args.embeddings.split(","):
         client = _client(reglages, modele)
+        if journal:
+            journal(f"Index : {len(documents)} documents, embeddings {modele}…")
+        depart = time.perf_counter()
         index, _ = Index.construire(documents, client, None, reglages.taille_passage, reglages.chevauchement,
                                     args.en_tetes == "oui")
+        if journal:
+            journal(f"Index : {len(index.passages)} passages en {time.perf_counter() - depart:.0f} s")
         recherches.append(mesurer_recherche(questions, index, client, reglages.nb_passages))
         if deplacees:
             controles.append(mesurer_controle(questions, deplacees, index, client))
         if not args.sans_reponses:
+            if journal:
+                journal(f"Réponses : {len(questions)} questions, modèle {client.modele_llm}, "
+                        f"contexte {args.contexte} caractères")
             reponses.append(mesurer_reponses(questions, index, client, reglages.nb_passages,
-                                             not args.sans_appui, not args.sans_controle))
+                                             not args.sans_appui, not args.sans_controle, args.contexte, journal))
     avec = sum(1 for q in questions if q["preuve"])
     print(f"{len(questions)} questions ({avec} avec réponse dans les documents), "
           f"{len(documents)} documents, {len(index.passages)} passages\n")
@@ -150,6 +162,9 @@ def _evaluer(args: argparse.Namespace) -> None:
     if reponses:
         print()
         print(tableau_reponses(reponses))
+        for mesure_reponses in reponses:
+            print(f"Preuve dans ce que lit le modèle ({mesure_reponses.modele}, contexte {args.contexte}) : "
+                  f"{mesure_reponses.preuves_lues}/{mesure_reponses.avec_reponse}")
         if not args.sans_appui:
             print()
             print(tableau_appuis(reponses))
@@ -207,8 +222,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--sans-controle", action="store_true", help="ne pas contrôler les mots de la question")
     p.add_argument("--en-tetes", choices=["oui", "non"], default="oui" if Reglages().en_tetes else "non",
                    help="passages précédés du fil des titres (défaut : RAG_EN_TETES)")
+    p.add_argument("--contexte", type=int, default=Reglages().contexte,
+                   help="caractères lus par le modèle autour de chaque passage (défaut : RAG_CONTEXTE)")
     p.add_argument("--deplacees", help="questions déplacées : mesurer le contrôle seul (voir corpus/README.md)")
     p.add_argument("--details", action="store_true")
+    p.add_argument("--silencieux", action="store_true",
+                   help="ne pas afficher le journal question par question (sortie d'erreur)")
     p.set_defaults(f=_evaluer)
 
     args = parser.parse_args(argv)

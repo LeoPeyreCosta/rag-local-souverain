@@ -1,7 +1,8 @@
 """Index des passages : construction, enregistrement, recherche.
 
 L'index est un fichier JSON : pour chaque passage, son document d'origine,
-son texte et son vecteur. La recherche compare le vecteur de la question à
+son texte, sa position dans le document et son vecteur ; et le texte de
+chaque document, pour donner au modèle ce qui entoure un passage. La recherche compare le vecteur de la question à
 celui de chaque passage (similarité cosinus), en Python pur : pour quelques
 milliers de passages, une base vectorielle dédiée n'apporte rien.
 """
@@ -13,10 +14,10 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .documents import decouper, empreinte
+from .documents import avec_fil, empreinte, positions, preparer
 from .ollama import Modeles
 
-VERSION = 2
+VERSION = 3
 
 
 @dataclass
@@ -25,6 +26,10 @@ class Passage:
     texte: str
     vecteur: list[float]
     norme: float = 0.0
+    #: Position du passage dans le texte préparé du document (voir
+    #: documents.preparer), ou -1 si elle n'est pas connue.
+    debut: int = -1
+    fin: int = -1
 
     def __post_init__(self) -> None:
         if not self.norme:
@@ -50,6 +55,8 @@ class Index:
     empreintes: dict[str, str] = field(default_factory=dict)
     #: Passages précédés du fil des titres (voir documents.decouper).
     en_tetes: bool = False
+    #: Texte préparé de chaque document indexé.
+    textes: dict[str, str] = field(default_factory=dict)
 
     # ------------------------------------------------------------- fichier
     def enregistrer(self, chemin: Path) -> None:
@@ -58,7 +65,11 @@ class Index:
             "modele_embeddings": self.modele_embeddings,
             "en_tetes": self.en_tetes,
             "documents": self.empreintes,
-            "passages": [{"source": p.source, "texte": p.texte, "vecteur": p.vecteur} for p in self.passages],
+            "textes": self.textes,
+            "passages": [
+                {"source": p.source, "texte": p.texte, "debut": p.debut, "fin": p.fin, "vecteur": p.vecteur}
+                for p in self.passages
+            ],
         }
         chemin = Path(chemin)
         temporaire = chemin.with_suffix(".tmp")
@@ -76,9 +87,13 @@ class Index:
             return None
         return cls(
             donnees["modele_embeddings"],
-            [Passage(p["source"], p["texte"], p["vecteur"]) for p in donnees["passages"]],
+            [
+                Passage(p["source"], p["texte"], p["vecteur"], debut=p["debut"], fin=p["fin"])
+                for p in donnees["passages"]
+            ],
             dict(donnees["documents"]),
             bool(donnees.get("en_tetes", False)),
+            dict(donnees["textes"]),
         )
 
     # -------------------------------------------------------- construction
@@ -100,20 +115,25 @@ class Index:
             ancien = None
         index = cls(modeles.modele_embeddings, en_tetes=en_tetes)
         bilan = Bilan(documents=len(documents))
-        a_calculer: list[tuple[str, list[str]]] = []
+        a_calculer: list[tuple[str, list[tuple[str, int, int]]]] = []
         for source, texte in documents:
             signature = empreinte(texte)
             index.empreintes[source] = signature
+            index.textes[source] = prepare = preparer(texte)
             if ancien is not None and ancien.empreintes.get(source) == signature:
                 index.passages += [p for p in ancien.passages if p.source == source]
                 bilan.reutilises.append(source)
             else:
-                a_calculer.append((source, decouper(texte, taille, chevauchement, en_tetes)))
+                morceaux = [
+                    (avec_fil(prepare, a, b) if en_tetes else prepare[a:b], a, b)
+                    for a, b in positions(prepare, taille, chevauchement)
+                ]
+                a_calculer.append((source, morceaux))
                 bilan.recalcules.append(source)
-        textes = [texte for _, morceaux in a_calculer for texte in morceaux]
+        textes = [texte for _, morceaux in a_calculer for texte, _, _ in morceaux]
         vecteurs = iter(modeles.vecteurs(textes) if textes else [])
         for source, morceaux in a_calculer:
-            index.passages += [Passage(source, texte, next(vecteurs)) for texte in morceaux]
+            index.passages += [Passage(source, texte, next(vecteurs), debut=a, fin=b) for texte, a, b in morceaux]
         if ancien is not None:
             bilan.retires = sorted(set(ancien.empreintes) - set(index.empreintes))
         bilan.passages = len(index.passages)

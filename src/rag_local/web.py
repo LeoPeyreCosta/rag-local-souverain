@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import threading
 import time
 from pathlib import Path
@@ -49,6 +50,17 @@ def nom_de_fichier_sur(nom: str) -> str | None:
 
 def _ligne(evenement: dict) -> str:
     return json.dumps(evenement, ensure_ascii=False) + "\n"
+
+
+def _court(texte: str, longueur: int = 100) -> str:
+    texte = " ".join(texte.split())
+    return texte if len(texte) <= longueur else texte[: longueur - 1] + "…"
+
+
+def journal(ligne: str) -> None:
+    """Une ligne dans la console du serveur, pour suivre les questions posées.
+    Elle ne quitte pas la machine, comme tout le reste."""
+    print(f"[{time.strftime('%H:%M:%S')}] {ligne}", file=sys.stderr, flush=True)
 
 
 def creer_application(reglages: Reglages | None = None, modeles: Modeles | None = None) -> FastAPI:
@@ -100,7 +112,7 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
         def flux():
             depart = time.perf_counter()
             try:
-                recherche = rechercher(question, index, modeles, reglages.nb_passages)
+                recherche = rechercher(question, index, modeles, reglages.nb_passages, reglages.contexte)
                 yield _ligne({
                     "type": "sources",
                     "passages": [
@@ -114,6 +126,7 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                     yield _ligne({"type": "texte", "contenu": morceau})
                 reponse = "".join(texte)
                 refus = est_un_refus(reponse)
+                appui = None
                 if not refus:
                     yield _ligne({"type": "verification"})
                     _, appui = appuyer(recherche, reponse, modeles)
@@ -126,12 +139,12 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                         })
                     else:
                         yield _ligne({"type": "appui", "trouve": False})
-                yield _ligne({
-                    "type": "fin",
-                    "refus": refus,
-                    "duree_s": round(time.perf_counter() - depart, 1),
-                })
+                duree = time.perf_counter() - depart
+                yield _ligne({"type": "fin", "refus": refus, "duree_s": round(duree, 1)})
+                etat = "refus" if refus else ("réponse appuyée" if appui else "réponse non vérifiée")
+                journal(f"{etat} en {duree:.1f} s".replace(".", ",") + f" | {_court(question)} → {_court(reponse)}")
             except Exception as erreur:  # l'en-tête est déjà parti : on signale dans le flux
+                journal(f"erreur | {_court(question)} → {erreur}")
                 yield _ligne({"type": "erreur", "message": str(erreur)})
 
         return StreamingResponse(flux(), media_type="application/x-ndjson")

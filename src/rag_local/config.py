@@ -33,6 +33,12 @@ class Reglages:
     #: documents.decouper). Désactivé par défaut : essayé sur les jeux de mise
     #: au point, il n'a pas aidé, et a dégradé la recherche sur le corpus réel.
     en_tetes: bool = field(default_factory=lambda: _env("RAG_EN_TETES", "0") == "1")
+    #: Caractères que le modèle lit autour de chaque passage trouvé : la
+    #: section qui le contient, et le fil des titres dont elle relève (voir
+    #: reponse.elargir_passages). 0 : le passage seul. Désactivé par défaut :
+    #: sur les jeux de mise au point, aucune taille n'a fait mieux que le
+    #: passage seul, et le modèle invente davantage (voir HISTORIQUE.md).
+    contexte: int = field(default_factory=lambda: int(_env("RAG_CONTEXTE", "0")))
     #: Nombre de passages donnés au modèle pour répondre.
     nb_passages: int = 4
     taille_passage: int = 500  # caractères

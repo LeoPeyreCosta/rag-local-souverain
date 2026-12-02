@@ -60,6 +60,15 @@ def test_question_sans_index_puis_avec(application):
     assert flux[-1] == {**flux[-1], "type": "fin", "refus": True}
 
 
+def test_journal_dans_la_console_du_serveur(application, capsys):
+    application.post("/api/indexer")
+    application.post("/api/question", json={"question": "Combien de jours de congés ?"})
+    application.post("/api/question", json={"question": "Le salaire du maire ?"})
+    journal = capsys.readouterr().err.splitlines()
+    assert "réponse appuyée en " in journal[0] and "| Combien de jours de congés ? → Vous avez droit à 25 jours." in journal[0]
+    assert "refus en " in journal[1] and journal[1].endswith(REFUS)
+
+
 def test_reponse_non_appuyee_signalee(tmp_path, documents):
     reglages = Reglages()
     reglages.dossier_documents = documents
@@ -93,6 +102,32 @@ def test_controle_des_mots_desactive_par_defaut(tmp_path, documents):
     reglages.controle_mots = True  # RAG_CONTROLE_MOTS=1
     appui = next(e for e in evenements(client.post("/api/question", json=question)) if e["type"] == "appui")
     assert appui["absents"] == ["frère"]
+
+
+def test_la_page_montre_ce_que_lit_le_modele(tmp_path):
+    dossier = tmp_path / "docs"
+    dossier.mkdir()
+    (dossier / "conges.md").write_text(
+        "# Congés\n\n## Congés annuels\n\nUn agent a droit à 25 jours de congés annuels.\n"
+        "Ils se prennent avant le 31 décembre.\n", encoding="utf-8",
+    )
+    reglages = Reglages()
+    reglages.dossier_documents = dossier
+    reglages.fichier_index = tmp_path / "index.json"
+    reglages.taille_passage, reglages.chevauchement, reglages.contexte = 60, 10, 1000
+    modeles = ModelesFactices(
+        "conges agent jours annuels",
+        reponse=lambda msgs: ["Vous avez droit à 25 jours."],
+        citation=lambda msgs: "Un agent a droit à 25 jours de congés annuels.",
+    )
+    client = TestClient(creer_application(reglages, modeles))
+    client.post("/api/indexer")
+    flux = evenements(client.post("/api/question", json={"question": "Combien de jours de congés annuels ?"}))
+    texte = flux[0]["passages"][0]["texte"]
+    assert texte.startswith("# Congés\n\n## Congés annuels") and texte.endswith("avant le 31 décembre.")
+    assert len(texte) > reglages.taille_passage  # plus que le passage trouvé : tout ce que lit le modèle
+    appui = next(e for e in flux if e["type"] == "appui")
+    assert texte[appui["debut"] : appui["fin"]] == "Un agent a droit à 25 jours de congés annuels"
 
 
 def test_question_vide_ou_trop_longue(application):

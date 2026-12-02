@@ -35,6 +35,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -107,6 +108,7 @@ class MesureReponses:
     inventees: int = 0
     duree_s: float = 0.0
     erreurs: list[str] = field(default_factory=list)
+    preuves_lues: int = 0  # questions avec réponse dont la preuve est dans ce que lit le modèle
     # appui (mesuré si ``appui`` est vrai)
     justes_appuyees: int = 0
     appuis_sur_la_preuve: int = 0  # parmi les justes appuyées
@@ -127,12 +129,16 @@ class MesureReponses:
 
 def mesurer_reponses(
     questions: list[dict], index: Index, modeles: Modeles, k: int = 4, appui: bool = True,
-    controle: bool = True,
+    controle: bool = True, contexte: int = 0, journal: Callable[[str], None] | None = None,
 ) -> MesureReponses:
+    """Pose chaque question et classe la réponse. ``journal`` reçoit, au fil
+    de l'eau, une ligne par question : son verdict, sa durée, la question et
+    le début de la réponse."""
     mesure = MesureReponses(index.modele_embeddings)
-    for question in questions:
-        depart = time.perf_counter()
-        recherche = rechercher(question["question"], index, modeles, k)
+    largeur = len(str(len(questions)))
+    for numero, question in enumerate(questions, start=1):
+        depart = debut_question = time.perf_counter()
+        recherche = rechercher(question["question"], index, modeles, k, contexte)
         texte = "".join(repondre(recherche, modeles)).strip()
         mesure.duree_s += time.perf_counter() - depart
         refus = est_un_refus(texte)
@@ -140,26 +146,35 @@ def mesurer_reponses(
         juste = False
         if question["preuve"]:
             mesure.avec_reponse += 1
+            preuve = normaliser(question["preuve"])
+            mesure.preuves_lues += any(preuve in normaliser(p.texte) for _, p in recherche.passages)
             if refus:
                 mesure.refus_a_tort += 1
                 mesure.erreurs.append("refus à tort — " + resume)
+                verdict = "REFUS À TORT"
             elif correspond(texte, question["mots_cles"]):
                 mesure.justes += 1
                 juste = True
+                verdict = "juste"
             else:
                 mesure.fausses += 1
                 mesure.erreurs.append("réponse fausse — " + resume)
+                verdict = "FAUSSE"
         else:
             mesure.sans_reponse += 1
             if refus:
                 mesure.refus_corrects += 1
+                verdict = "refus correct"
             else:
                 mesure.inventees += 1
                 mesure.erreurs.append("réponse inventée — " + resume)
+                verdict = "INVENTÉE"
+        etat_appui = ""
         if appui and not refus:
             depart = time.perf_counter()
             citation, trouve = appuyer(recherche, texte, modeles)
             mesure.duree_appui_s += time.perf_counter() - depart
+            etat_appui = ", appuyée" if trouve else ", non appuyée"
             if trouve:
                 passage = recherche.passages[trouve.rang - 1][1].texte
                 cite = " ".join(passage[trouve.debut : trouve.fin].split())
@@ -186,7 +201,17 @@ def mesurer_reponses(
                 mesure.erronees_signalees += not juste
                 if juste:
                     mesure.appuis.append(f"juste mais non appuyée — {resume} | citation : « {citation} »")
+        if journal:
+            duree = f"{time.perf_counter() - debut_question:.1f}".replace(".", ",")
+            journal(f"[{numero:>{largeur}}/{len(questions)}] {question['id']} : {verdict}{etat_appui} ({duree} s)\n"
+                    f"    {_court(question['question'])}\n    → {_court(texte)}")
     return mesure
+
+
+def _court(texte: str, longueur: int = 150) -> str:
+    """Le texte sur une ligne, coupé à ``longueur`` caractères."""
+    texte = " ".join(texte.split())
+    return texte if len(texte) <= longueur else texte[: longueur - 1] + "…"
 
 
 def _se_recouvrent(citation: str, preuve: str) -> bool:

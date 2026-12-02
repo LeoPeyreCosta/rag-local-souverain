@@ -23,6 +23,7 @@ ne peut pas les connaître sans lire les documents.
 | `controle/questions.jsonl` | questions écrites après le gel du code, évaluées telles quelles |
 | `controle-2/questions.jsonl` | 27 questions (21 avec réponse, 6 sans) sur des faits qu'aucune autre question n'interroge, versées avant d'écrire la vérification des réponses par citation et avant toute mesure |
 | `controle-3/questions.jsonl` | 34 questions (22 avec réponse, 12 sans), versées avant toute correction visant les réponses inventées et avant toute mesure. Les questions avec réponse portent sur des faits qu'aucune autre question n'interroge ; plusieurs ressemblent à un piège mais trouvent leur réponse dans les documents (décès d'un parent, badge volé). La plupart des questions sans réponse frôlent un fait présent (décès d'un grand-parent, badge cassé, congés à temps partiel) |
+| `controle-4/questions.jsonl` | 36 questions (24 avec réponse, 12 sans), versées avant la comparaison de modèles de langue et avant tout changement de consigne. Les questions avec réponse portent sur des faits qu'aucune autre question n'interroge ; cinq demandent d'appliquer une règle à un cas (ordre de mission signé trois jours avant, 100 jours de télétravail face au plafond annuel, enfant de 15 ans). Les questions sans réponse frôlent toutes un fait présent (PACS de sa fille, déménagement d'un parent) |
 
 ## Format d'une question
 

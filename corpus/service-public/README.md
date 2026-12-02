@@ -64,6 +64,13 @@ corpus, au même format que le corpus fictif (voir
 | `questions/controle.jsonl` | 30 questions (22 avec réponse, 8 sans), mesurées une seule fois. Plusieurs précisent la fonction publique ou la date, dont dépend la réponse ; 5 demandent un calcul ou d'appliquer une règle à un cas |
 | `questions/controle-2.jsonl` | 36 questions (26 avec réponse, 10 sans), versées avant toute mesure de la correction qui suit le passage à mistral-nemo, pour la mesurer une seule fois. Elles portent sur 24 fiches que les deux autres jeux n'interrogent pas ou peu : 10 faits simples, 8 réponses qui dépendent de la situation précisée (fonction publique, statut, date), 4 lues dans un tableau, 4 calculs ou règles à appliquer. Les questions sans réponse frôlent presque toutes un fait présent (cancer du conjoint, quand la fiche ne parle que de celui d'un enfant) |
 
+**Correction après mesure.** `sp-c-12` (« J'ai pris 6 jours de congés
+annuels en février : combien de jours de fractionnement ? ») attendait
+1 jour, d'après le tableau de la fonction publique d'État ; mais dans la
+fonction publique hospitalière, 6 jours en donnent 2. La question, ambiguë,
+précise depuis le 2 décembre 2026 « fonctionnaire de l'État ». Les mesures
+publiées avant cette date la posent sans cette précision.
+
 Une question « sans réponse » porte sur un sujet que les 37 fiches
 n'abordent pas (vérifié par recherche dans le texte) : forfait mobilités
 durables, don du sang, permis de conduire, garde alternée… Plusieurs

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from conftest import ModelesFactices, question_posee
 
-from rag_local.documents import decouper, lire_documents
+from rag_local.documents import decouper, fil_des_titres, lire_documents
 from rag_local.evaluation import (
     correspond,
     lire_questions,
@@ -87,7 +87,9 @@ def test_index_enregistre_et_relu(tmp_path, documents, modeles):
     index.enregistrer(chemin)
     relu = Index.charger(chemin)
     assert relu.modele_embeddings == "faux" and len(relu.passages) == 2
-    assert relu.empreintes == index.empreintes
+    assert relu.empreintes == index.empreintes and relu.en_tetes is False
+    Index.construire(lire_documents(documents), modeles, en_tetes=True)[0].enregistrer(chemin)
+    assert Index.charger(chemin).en_tetes is True
     chemin.write_text(json.dumps({"embed_model": "nomic-embed-text", "chunks": []}), encoding="utf-8")
     assert Index.charger(chemin) is None  # ancien format : à reconstruire
 
@@ -356,3 +358,44 @@ def test_passages_reprennent_en_debut_de_ligne():
     debuts_de_ligne = sum(any(p.startswith(ligne[:15]) for ligne in lignes) for p in passages[1:])
     assert debuts_de_ligne == len(passages) - 1  # « ## Combien de jours », plus « jours »
     assert not any(p.startswith("jours") for p in passages)
+
+
+# ------------------------------------------------------- fil des titres
+FICHE_EN_TETES = """# Décès d'un proche
+
+Introduction.
+
+## Fonction publique d'État (FPE)
+
+### Partenaire de Pacs
+
+Deux jours ouvrables.
+
+## Fonction publique hospitalière (FPH)
+
+Trois jours ouvrables.
+"""
+
+
+def test_fil_des_titres():
+    assert fil_des_titres(FICHE_EN_TETES, 0) == []
+    position = FICHE_EN_TETES.index("Deux jours")
+    assert fil_des_titres(FICHE_EN_TETES, position) == ["Décès d'un proche", "Fonction publique d'État (FPE)", "Partenaire de Pacs"]
+    position = FICHE_EN_TETES.index("Trois jours")  # un titre de même niveau ferme le précédent
+    assert fil_des_titres(FICHE_EN_TETES, position) == ["Décès d'un proche", "Fonction publique hospitalière (FPH)"]
+
+
+def test_passages_precedes_du_fil_des_titres():
+    simples = decouper(FICHE_EN_TETES, taille=60, chevauchement=10)
+    avec = decouper(FICHE_EN_TETES, taille=60, chevauchement=10, en_tetes=True)
+    assert len(avec) == len(simples) and avec[0] == simples[0]  # le début du document n'a pas de fil
+    dernier = avec[-1]
+    assert dernier.startswith("Décès d'un proche › Fonction publique hospitalière (FPH)\n")
+    assert dernier.endswith("Trois jours ouvrables.")
+
+
+def test_changer_de_decoupage_recalcule_tout(documents, modeles):
+    index, _ = Index.construire(lire_documents(documents), modeles)
+    assert index.en_tetes is False
+    nouvel_index, bilan = Index.construire(lire_documents(documents), modeles, index, en_tetes=True)
+    assert nouvel_index.en_tetes is True and bilan.reutilises == [] and len(bilan.recalcules) == 2

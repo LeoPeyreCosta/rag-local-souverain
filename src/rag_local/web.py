@@ -162,7 +162,8 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
             if not documents:
                 raise HTTPException(400, f"Aucun document lisible dans {reglages.dossier_documents}.")
             index, bilan = Index.construire(
-                documents, modeles, etat["index"], reglages.taille_passage, reglages.chevauchement
+                documents, modeles, etat["index"], reglages.taille_passage, reglages.chevauchement,
+                reglages.en_tetes,
             )
             index.enregistrer(reglages.fichier_index)
             etat["index"] = index

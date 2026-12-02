@@ -29,11 +29,18 @@ from .ollama import Modeles
 
 REFUS = "Je ne trouve pas cette information dans les documents."
 
+#: Mise au point avec mistral-nemo, trop littéral avec une consigne plus
+#: courte : il refusait de répondre dès que les extraits employaient d'autres
+#: mots que la question, ou qu'il fallait appliquer une règle générale à un cas
+#: (voir le README). Les exemples viennent des jeux de mise au point.
 CONSIGNE = (
-    "Tu réponds aux questions des agents à partir des EXTRAITS fournis, et "
-    "seulement à partir d'eux, en français, en une à trois phrases. "
-    f"Si les extraits ne contiennent pas la réponse, réponds exactement : « {REFUS} » "
-    "N'ajoute aucun numéro de référence."
+    "Tu es l'assistant documentaire d'une administration. Réponds à la QUESTION en français, en une à trois phrases, "
+    "en t'appuyant uniquement sur les EXTRAITS. N'ajoute aucun numéro de référence. "
+    "Les extraits emploient souvent d'autres mots que la question (« vidéosurveillance » pour « vidéoprotection ») "
+    "et énoncent des règles générales : applique-les au cas de la question (les policiers municipaux relèvent de "
+    "« la police municipale »). À une question fermée (« Puis-je… ? », « Est-ce… ? »), réponds par oui ou par non "
+    "quand une règle des extraits tranche. "
+    f"Si aucun extrait ne traite du cas de la question, écris exactement : « {REFUS} »"
 )
 
 

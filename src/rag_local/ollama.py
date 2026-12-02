@@ -25,7 +25,7 @@ class Modeles(Protocol):
 @dataclass
 class ClientOllama:
     url: str = "http://127.0.0.1:11434"  # pas localhost : voir config.py
-    modele_llm: str = "mistral"
+    modele_llm: str = "mistral-nemo"
     modele_embeddings: str = "bge-m3"
 
     def disponible(self) -> bool:

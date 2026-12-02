@@ -48,12 +48,15 @@ class Index:
     passages: list[Passage] = field(default_factory=list)
     #: Empreinte du texte de chaque document indexé.
     empreintes: dict[str, str] = field(default_factory=dict)
+    #: Passages précédés du fil des titres (voir documents.decouper).
+    en_tetes: bool = False
 
     # ------------------------------------------------------------- fichier
     def enregistrer(self, chemin: Path) -> None:
         donnees = {
             "version": VERSION,
             "modele_embeddings": self.modele_embeddings,
+            "en_tetes": self.en_tetes,
             "documents": self.empreintes,
             "passages": [{"source": p.source, "texte": p.texte, "vecteur": p.vecteur} for p in self.passages],
         }
@@ -75,6 +78,7 @@ class Index:
             donnees["modele_embeddings"],
             [Passage(p["source"], p["texte"], p["vecteur"]) for p in donnees["passages"]],
             dict(donnees["documents"]),
+            bool(donnees.get("en_tetes", False)),
         )
 
     # -------------------------------------------------------- construction
@@ -86,13 +90,15 @@ class Index:
         ancien: Index | None = None,
         taille: int = 500,
         chevauchement: int = 80,
+        en_tetes: bool = False,
     ) -> tuple[Index, Bilan]:
         """Indexe les documents. Les passages d'un document inchangé sont
-        repris de l'ancien index (s'il utilise le même modèle d'embeddings) :
-        seuls les documents nouveaux ou modifiés sont recalculés."""
-        if ancien is not None and ancien.modele_embeddings != modeles.modele_embeddings:
+        repris de l'ancien index (s'il utilise le même modèle d'embeddings et
+        le même découpage) : seuls les documents nouveaux ou modifiés sont
+        recalculés."""
+        if ancien is not None and (ancien.modele_embeddings, ancien.en_tetes) != (modeles.modele_embeddings, en_tetes):
             ancien = None
-        index = cls(modeles.modele_embeddings)
+        index = cls(modeles.modele_embeddings, en_tetes=en_tetes)
         bilan = Bilan(documents=len(documents))
         a_calculer: list[tuple[str, list[str]]] = []
         for source, texte in documents:
@@ -102,7 +108,7 @@ class Index:
                 index.passages += [p for p in ancien.passages if p.source == source]
                 bilan.reutilises.append(source)
             else:
-                a_calculer.append((source, decouper(texte, taille, chevauchement)))
+                a_calculer.append((source, decouper(texte, taille, chevauchement, en_tetes)))
                 bilan.recalcules.append(source)
         textes = [texte for _, morceaux in a_calculer for texte in morceaux]
         vecteurs = iter(modeles.vecteurs(textes) if textes else [])

@@ -70,7 +70,7 @@ def _indexer(args: argparse.Namespace) -> None:
         sys.exit(f"Aucun document .txt, .md ou .pdf dans {reglages.dossier_documents}.")
     index, bilan = Index.construire(
         documents, _client(reglages), Index.charger(reglages.fichier_index),
-        reglages.taille_passage, reglages.chevauchement,
+        reglages.taille_passage, reglages.chevauchement, reglages.en_tetes,
     )
     index.enregistrer(reglages.fichier_index)
     print(f"{bilan.documents} documents, {bilan.passages} passages → {reglages.fichier_index}")
@@ -135,7 +135,8 @@ def _evaluer(args: argparse.Namespace) -> None:
     recherches, reponses, controles = [], [], []
     for modele in args.embeddings.split(","):
         client = _client(reglages, modele)
-        index, _ = Index.construire(documents, client, None, reglages.taille_passage, reglages.chevauchement)
+        index, _ = Index.construire(documents, client, None, reglages.taille_passage, reglages.chevauchement,
+                                    args.en_tetes == "oui")
         recherches.append(mesurer_recherche(questions, index, client, reglages.nb_passages))
         if deplacees:
             controles.append(mesurer_controle(questions, deplacees, index, client))
@@ -204,6 +205,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--sans-reponses", action="store_true", help="mesurer la recherche seulement (rapide)")
     p.add_argument("--sans-appui", action="store_true", help="ne pas vérifier les réponses par une citation")
     p.add_argument("--sans-controle", action="store_true", help="ne pas contrôler les mots de la question")
+    p.add_argument("--en-tetes", choices=["oui", "non"], default="oui" if Reglages().en_tetes else "non",
+                   help="passages précédés du fil des titres (défaut : RAG_EN_TETES)")
     p.add_argument("--deplacees", help="questions déplacées : mesurer le contrôle seul (voir corpus/README.md)")
     p.add_argument("--details", action="store_true")
     p.set_defaults(f=_evaluer)

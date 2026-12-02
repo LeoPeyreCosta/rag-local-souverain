@@ -17,7 +17,9 @@ class Reglages:
     #: l'IPv6 (::1), où Ollama n'écoute pas, et chaque connexion perd environ
     #: 2 secondes avant de se rabattre sur l'IPv4.
     ollama_url: str = field(default_factory=lambda: _env("OLLAMA_URL", "http://127.0.0.1:11434"))
-    modele_llm: str = field(default_factory=lambda: _env("LLM_MODEL", "mistral"))
+    #: mistral-nemo (12 milliards de paramètres) invente beaucoup moins que
+    #: mistral 7B quand la réponse n'est pas dans les documents (voir le README).
+    modele_llm: str = field(default_factory=lambda: _env("LLM_MODEL", "mistral-nemo"))
     #: bge-m3 est multilingue ; nomic-embed-text, entraîné surtout sur de
     #: l'anglais, retrouve moins bien les passages en français (voir le README).
     modele_embeddings: str = field(default_factory=lambda: _env("EMBED_MODEL", "bge-m3"))
@@ -27,6 +29,10 @@ class Reglages:
     #: défaut : sur le troisième jeu de contrôle, il signalait 5 réponses
     #: justes sur 13 pour 2 réponses erronées de plus sur 8 (voir le README).
     controle_mots: bool = field(default_factory=lambda: _env("RAG_CONTROLE_MOTS", "0") == "1")
+    #: Chaque passage commence par le fil des titres de son document (voir
+    #: documents.decouper). Désactivé par défaut : essayé sur les jeux de mise
+    #: au point, il n'a pas aidé, et a dégradé la recherche sur le corpus réel.
+    en_tetes: bool = field(default_factory=lambda: _env("RAG_EN_TETES", "0") == "1")
     #: Nombre de passages donnés au modèle pour répondre.
     nb_passages: int = 4
     taille_passage: int = 500  # caractères

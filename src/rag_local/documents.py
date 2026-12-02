@@ -41,12 +41,35 @@ def empreinte(texte: str) -> str:
 RECOUVREMENT_MINIMAL = 20
 
 
-def decouper(texte: str, taille: int = 500, chevauchement: int = 80) -> list[str]:
+#: Un titre Markdown : « ## Fonction publique hospitalière (FPH) ».
+_TITRE = re.compile(r"^(#{1,6}) (.+?)[ #]*$", re.MULTILINE)
+#: Séparateur du fil des titres placé en tête d'un passage.
+SEPARATEUR_FIL = " › "
+
+
+def fil_des_titres(texte: str, position: int) -> list[str]:
+    """Les titres Markdown dont relève la position : le titre du document,
+    puis celui de chaque section ouverte, du plus général au plus précis."""
+    pile: list[tuple[int, str]] = []
+    for titre in _TITRE.finditer(texte):  # lignes entières : un passage peut commencer au milieu d'un titre
+        if titre.start() >= position:
+            break
+        niveau = len(titre.group(1))
+        pile = [(n, t) for n, t in pile if n < niveau] + [(niveau, titre.group(2).strip())]
+    return [t for _, t in pile]
+
+
+def decouper(texte: str, taille: int = 500, chevauchement: int = 80, en_tetes: bool = False) -> list[str]:
     """Passages d'environ ``taille`` caractères qui se chevauchent, coupés de
     préférence à une fin de ligne, sinon entre deux mots. Le passage suivant
     reprend la fin du précédent, en repartant d'un début de ligne s'il y en a
     un dans la zone de recouvrement (un titre entier plutôt que son dernier
-    mot), sinon d'un début de mot."""
+    mot), sinon d'un début de mot.
+
+    Avec ``en_tetes``, chaque passage commence par le fil des titres dont il
+    relève (« Décès d'un proche › Fonction publique hospitalière (FPH) ») :
+    un passage coupé au milieu d'une section garde ainsi à qui et à quoi il
+    s'applique, pour la recherche comme pour le modèle."""
     texte = re.sub(r"[ \t]+", " ", texte).strip()
     morceaux: list[str] = []
     debut, longueur = 0, len(texte)
@@ -59,7 +82,8 @@ def decouper(texte: str, taille: int = 500, chevauchement: int = 80) -> list[str
             coupe = fin
         bloc = texte[debut:coupe].strip()
         if bloc:
-            morceaux.append(bloc)
+            fil = fil_des_titres(texte, debut) if en_tetes else []
+            morceaux.append(f"{SEPARATEUR_FIL.join(fil)}\n{bloc}" if fil else bloc)
         if coupe >= longueur:
             break
         reprise = max(coupe - chevauchement, debut + 1)

@@ -114,7 +114,7 @@ class ClientFactice(ModelesFactices):
         self.modele_llm = modele_llm
 
     def modeles_installes(self):
-        return {"mistral"}
+        return {"mistral-nemo"}
 
 
 @pytest.fixture
@@ -144,7 +144,7 @@ def test_indexer_demander_verifier(commande, capsys):
     assert REFUS in sortie and "Passages consultés" not in sortie  # pas de sources pour un refus
     commande("verifier")
     sortie = capsys.readouterr().out
-    assert "2 passages" in sortie and "bge-m3 → absent" in sortie
+    assert "2 passages" in sortie and "bge-m3 → absent" in sortie and "mistral-nemo → OK" in sortie
 
 
 def test_serveur_previent_s_il_est_ouvert_au_reseau(monkeypatch, commande, capsys):

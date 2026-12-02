@@ -9,6 +9,7 @@ changé depuis.
 
 | Date | Changement | Décision |
 |---|---|---|
+| 2 décembre 2026 | [Recherche hybride et taille des passages](#2-décembre-2026--recherche-hybride-et-taille-des-passages) | non retenus |
 | 2 décembre 2026 | [Citation avant la réponse](#2-décembre-2026--citation-avant-la-réponse) | non retenu, disponible pour la mesure |
 | 2 décembre 2026 | [Contexte élargi autour des passages](#2-décembre-2026--contexte-élargi-autour-des-passages) | non retenu, disponible en option |
 | 2 décembre 2026 | [Fil des titres en tête des passages](#2-décembre-2026--fil-des-titres-en-tête-des-passages) | non retenu, disponible en option |
@@ -16,6 +17,44 @@ changé depuis.
 | 28 novembre 2026 | [Contrôle des mots de la question](#28-novembre-2026--contrôle-des-mots-de-la-question) | non retenu, disponible en option |
 | 26 novembre 2026 | [Vérification par citation, mise au point](#26-novembre-2026--vérification-par-citation) | retenu |
 | 26 novembre 2026 | [bge-m3 à la place de nomic-embed-text ; réponses de mistral 7B](#26-novembre-2026--bge-m3-à-la-place-de-nomic-embed-text) | retenu |
+
+## 2 décembre 2026 : recherche hybride et taille des passages
+
+Mesure de la recherche seule, sans le modèle de langue, sur les 151
+questions avec réponse des jeux déjà vus (34 sur le corpus réel, 117 sur
+le corpus fictif).
+
+**Recherche hybride.** Un second classement par les mots (BM25, mots
+ramenés à leurs premières lettres, mots outils ignorés), fusionné par les
+rangs avec celui de bge-m3 (*reciprocal rank fusion*). Le but : rattraper
+« Aucun report n'est possible », classé 53e pour « Les jours d'absence pour
+enfant malade non utilisés peuvent-ils être reportés ? ».
+
+| Recherche | Corpus réel : bon passage en tête, parmi les 4 | Corpus fictif : en tête, parmi les 4 |
+|---|---|---|
+| **Par le sens seul (bge-m3, version actuelle)** | **29**, 32 | 101, **117** |
+| Hybride, deux classements à poids égaux | 24, 32 | 99, 117 |
+| Hybride, classement par les mots à 35 % du poids | 27, 32 | 103, 117 |
+
+Les autres réglages essayés (mots coupés à 4, 5 ou 6 lettres, ou entiers ;
+poids de 20 à 50 %) donnent sur le corpus réel 24 à 27 bons passages en
+tête, jamais 29. Le passage classé 53e remonte (11e à 40e selon les
+réglages), sans entrer dans les 4 premiers. bge-m3 rapproche déjà bien les
+mots d'une même famille ; compter les mots communs ajoute surtout du bruit
+sur ce corpus. Le gain de 1 à 2 questions sur le corpus fictif ne
+compense pas la perte sur le corpus réel.
+
+**Taille des passages** (bge-m3, recherche par le sens) :
+
+| Taille | Corpus réel : en tête, parmi les 4 | Corpus fictif : en tête, parmi les 4 |
+|---|---|---|
+| 350 caractères | 22, 29 | 96, 108 |
+| **500 caractères (version actuelle)** | **29, 32** | **101, 117** |
+| 700 caractères | 23, 30 | 101, 113 |
+
+Ni l'un ni l'autre n'a progressé sur la recherche : les réponses n'ont pas
+été mesurées, et le jeu neuf ne l'a pas été. La recherche hybride reste
+mesurable : `rag-local evaluer --hybride --sans-reponses`.
 
 ## 2 décembre 2026 : citation avant la réponse
 

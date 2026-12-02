@@ -86,14 +86,19 @@ class MesureRecherche:
         return self.inverse_rangs / self.questions if self.questions else 0.0
 
 
-def mesurer_recherche(questions: list[dict], index: Index, modeles: Modeles, k: int = 4) -> MesureRecherche:
+def mesurer_recherche(
+    questions: list[dict], index: Index, modeles: Modeles, k: int = 4, hybride: bool = False,
+) -> MesureRecherche:
+    """Rang du premier passage qui contient la preuve ; avec ``hybride``,
+    dans le classement fusionné par le sens et par les mots (essai, voir
+    lexical.py)."""
     mesure = MesureRecherche(index.modele_embeddings)
     avec_reponse = [q for q in questions if q["preuve"]]
     vecteurs = modeles.vecteurs([q["question"] for q in avec_reponse])
     for question, vecteur in zip(avec_reponse, vecteurs):
         mesure.questions += 1
         preuve = normaliser(question["preuve"])
-        classement = index.rechercher(vecteur, len(index.passages))
+        classement = index.classement(vecteur, question["question"] if hybride else None)
         rang = next((i for i, (_, p) in enumerate(classement, start=1) if preuve in normaliser(p.texte)), None)
         if rang is None:
             raise ValueError(f"{question['id']} : preuve introuvable dans l'index : {question['preuve']!r}")

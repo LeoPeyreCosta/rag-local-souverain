@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .documents import avec_fil, empreinte, positions, preparer
+from .lexical import IndexLexical, fusionner
 from .ollama import Modeles
 
 VERSION = 3
@@ -57,6 +58,9 @@ class Index:
     en_tetes: bool = False
     #: Texte préparé de chaque document indexé.
     textes: dict[str, str] = field(default_factory=dict)
+    #: Fréquences des mots des passages, calculées à la première recherche hybride.
+    _lexical: IndexLexical | None = field(default=None, repr=False, compare=False)
+    _lexical_passages: int = field(default=-1, repr=False, compare=False)
 
     # ------------------------------------------------------------- fichier
     def enregistrer(self, chemin: Path) -> None:
@@ -140,8 +144,16 @@ class Index:
         return index, bilan
 
     # ------------------------------------------------------------ recherche
-    def rechercher(self, vecteur: list[float], nombre: int) -> list[tuple[float, Passage]]:
-        """Les ``nombre`` passages les plus proches, du plus au moins proche."""
+    def rechercher(self, vecteur: list[float], nombre: int, question: str | None = None) -> list[tuple[float, Passage]]:
+        """Les ``nombre`` passages les plus proches, du plus au moins proche
+        (voir ``classement``)."""
+        return self.classement(vecteur, question)[:nombre]
+
+    def classement(self, vecteur: list[float], question: str | None = None) -> list[tuple[float, Passage]]:
+        """Tous les passages, du plus au moins proche de la question, avec
+        leur similarité cosinus. Par le sens seul ; avec le texte de la
+        ``question``, recherche hybride : le classement par le sens est
+        fusionné avec le classement par les mots (voir lexical.py)."""
         norme = math.sqrt(sum(x * x for x in vecteur))
 
         def similarite(passage: Passage) -> float:
@@ -149,5 +161,15 @@ class Index:
                 return 0.0
             return sum(a * b for a, b in zip(vecteur, passage.vecteur)) / (norme * passage.norme)
 
-        scores = sorted(((similarite(p), p) for p in self.passages), key=lambda paire: -paire[0])
-        return scores[:nombre]
+        similarites = [similarite(p) for p in self.passages]
+        par_le_sens = sorted(range(len(self.passages)), key=lambda i: -similarites[i])
+        if question is None:
+            ordre = par_le_sens
+        else:
+            if self._lexical is None or self._lexical_passages != len(self.passages):
+                self._lexical = IndexLexical([p.texte for p in self.passages])
+                self._lexical_passages = len(self.passages)
+            bm25 = self._lexical.scores(question)
+            par_les_mots = sorted((i for i in range(len(self.passages)) if bm25[i] > 0), key=lambda i: -bm25[i])
+            ordre = fusionner(par_le_sens, par_les_mots)
+        return [(similarites[i], self.passages[i]) for i in ordre]

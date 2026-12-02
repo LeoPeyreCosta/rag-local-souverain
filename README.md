@@ -268,6 +268,7 @@ Le détail de chaque mesure est dans [HISTORIQUE.md](HISTORIQUE.md).
 | 02/12/2026 | Fil des titres en tête des passages | corpus réel : bon passage en tête 14/22 au lieu de 19/22, réponses justes 14/22 au lieu de 16/22 | non retenu, en option |
 | 02/12/2026 | Contexte élargi : le modèle lit la section autour de chaque passage, ou son fil des titres | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, aucune variante ne fait mieux que le passage seul (127 à 129 réponses justes sur 151 au lieu de 129 ; 5 à 8 réponses inventées sur 53 au lieu de 2) | non retenu, en option |
 | 02/12/2026 | Citation avant la réponse, dans un seul échange | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, 145 réponses justes sur 151 au lieu de 129, mais 21 réponses inventées sur 53 au lieu de 2 ; même avec un champ « la citation couvre-t-elle le cas ? », 19 | non retenu, option de mesure |
+| 02/12/2026 | Recherche hybride (par les mots et par le sens), autres tailles de passages | pas mesuré sur le jeu neuf : sur le corpus réel, bon passage en tête 24 à 27 fois sur 34 en hybride, 22 ou 23 avec des passages de 350 ou 700 caractères, au lieu de 29 | non retenus |
 
 ## Accessibilité
 
@@ -448,6 +449,7 @@ src/rag_local/
   documents.py    lecture des .txt, .md, .pdf et découpage en passages
   ollama.py       embeddings et réponse en flux via Ollama
   index.py        index incrémental, recherche par similarité cosinus
+  lexical.py      recherche par les mots (BM25), essai de recherche hybride
   reponse.py      consigne, refus reconnu, recherche, réponse, citation retrouvée,
                   contrôle des mots de la question
   web.py          API FastAPI
@@ -470,9 +472,10 @@ python -m pip install -e ".[dev]"
 python -m pytest --cov
 ```
 
-97 tests, sans GPU ni réseau : un faux client remplace Ollama. Ils couvrent
+101 tests, sans GPU ni réseau : un faux client remplace Ollama. Ils couvrent
 l'index incrémental, le découpage (avec ou sans fil des titres), le
-contexte élargi autour des passages, la réponse « citation d'abord » lue au fil du JSON, le journal des mesures et du serveur, la
+contexte élargi autour des passages, la réponse « citation d'abord » lue au fil du JSON, la
+recherche par les mots (BM25) et sa fusion avec la recherche par le sens, le journal des mesures et du serveur, la
 conversion des fiches de service-public.gouv.fr, la recherche, la
 reconnaissance du refus, la
 recherche de la citation (recopie imparfaite, phrases non contiguës,

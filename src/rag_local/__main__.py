@@ -146,7 +146,7 @@ def _evaluer(args: argparse.Namespace) -> None:
                                     args.en_tetes == "oui")
         if journal:
             journal(f"Index : {len(index.passages)} passages en {time.perf_counter() - depart:.0f} s")
-        recherches.append(mesurer_recherche(questions, index, client, reglages.nb_passages))
+        recherches.append(mesurer_recherche(questions, index, client, reglages.nb_passages, args.hybride))
         if deplacees:
             controles.append(mesurer_controle(questions, deplacees, index, client))
         if not args.sans_reponses:
@@ -228,6 +228,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--citation-avant", choices=["non", "oui", "verifiee"], default="non",
                    help="essai : le modèle recopie la phrase qui tranche avant de répondre ; « verifiee » : il dit "
                         "aussi si elle couvre le cas posé (voir HISTORIQUE.md)")
+    p.add_argument("--hybride", action="store_true",
+                   help="essai : mesurer la recherche fusionnée par le sens et par les mots (voir HISTORIQUE.md)")
     p.add_argument("--deplacees", help="questions déplacées : mesurer le contrôle seul (voir corpus/README.md)")
     p.add_argument("--details", action="store_true")
     p.add_argument("--silencieux", action="store_true",

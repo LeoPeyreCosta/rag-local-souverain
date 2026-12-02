@@ -76,7 +76,7 @@ def test_selection_par_dossier(tmp_path):
 CORPUS = RACINE / "corpus" / "service-public"
 
 
-@pytest.mark.parametrize("nom", ["developpement", "controle"])
+@pytest.mark.parametrize("nom", ["developpement", "controle", "controle-2"])
 def test_questions_du_corpus_reel(nom):
     """Chaque preuve figure, d'un seul tenant, dans un passage de sa fiche."""
     questions = lire_questions(CORPUS / "questions" / f"{nom}.jsonl")

@@ -62,6 +62,7 @@ corpus, au même format que le corpus fictif (voir
 |---|---|
 | `questions/developpement.jsonl` | 16 questions (12 avec réponse, 4 sans), pour la mise au point |
 | `questions/controle.jsonl` | 30 questions (22 avec réponse, 8 sans), mesurées une seule fois. Plusieurs précisent la fonction publique ou la date, dont dépend la réponse ; 5 demandent un calcul ou d'appliquer une règle à un cas |
+| `questions/controle-2.jsonl` | 36 questions (26 avec réponse, 10 sans), versées avant toute mesure de la correction qui suit le passage à mistral-nemo, pour la mesurer une seule fois. Elles portent sur 24 fiches que les deux autres jeux n'interrogent pas ou peu : 10 faits simples, 8 réponses qui dépendent de la situation précisée (fonction publique, statut, date), 4 lues dans un tableau, 4 calculs ou règles à appliquer. Les questions sans réponse frôlent presque toutes un fait présent (cancer du conjoint, quand la fiche ne parle que de celui d'un enfant) |
 
 Une question « sans réponse » porte sur un sujet que les 37 fiches
 n'abordent pas (vérifié par recherche dans le texte) : forfait mobilités

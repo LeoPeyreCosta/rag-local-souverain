@@ -14,19 +14,24 @@ seulement.
 
 **En bref**
 
-- **Mesuré** sur 88 questions d'agents et 8 documents fictifs (40 questions
-  de mise au point, 48 de contrôle versées avant toute mesure) : le passage
-  qui contient la réponse est fourni au modèle pour 71 questions sur 71, et
-  les 71 réponses sont justes ; sur 17 questions sans réponse dans les
-  documents, 14 refus corrects et 3 réponses inventées. La phrase qui appuie
-  la réponse est retrouvée dans les documents pour 68 réponses sur 71.
-  Environ 1 seconde par question sur une RTX 3080, vérification comprise.
+- **Mesuré** sur 122 questions d'agents et 8 documents fictifs (40 questions
+  de mise au point, 82 de contrôle en trois jeux, chacun versé avant toute
+  mesure) : le passage qui contient la réponse est fourni au modèle pour 93
+  questions sur 93, et 89 réponses sur 93 sont justes. La phrase qui appuie
+  la réponse est retrouvée dans les documents pour 81 réponses justes sur
+  89. Environ 1 seconde par question sur une RTX 3080, vérification comprise.
+- **Point faible** : sur 29 questions dont la réponse n'est pas dans les
+  documents, le modèle invente 9 fois, dont 6 sur les 12 questions du
+  troisième contrôle, écrites pour frôler un fait présent (« badge cassé »
+  quand seuls la perte et le vol sont prévus). Un contrôle essayé pour les
+  repérer ne tient pas sur ce jeu neuf ; il reste désactivé
+  ([Contrôle des mots](#contrôle-des-mots-de-la-question-essai-désactivé-par-défaut)).
 - **Lancer** : `pip install -e .`, `ollama pull mistral`, `ollama pull
   bge-m3`, puis `rag-local serveur --documents corpus/documents`, ouvrir
   http://127.0.0.1:8000 et cliquer « Mettre à jour l'index »
   ([Installation](#installation)).
 - **Limites** : corpus petit et fictif, écrit par l'auteur ; le modèle peut
-  conclure au-delà des documents, et la vérification ne le repère pas
+  conclure au-delà des documents, et la vérification le repère rarement
   ([Limites](#limites)).
 - **Accessibilité** : page vérifiée au clavier, dans l'arbre
   d'accessibilité et critère RGAA par critère ; ni audit ni essai au lecteur
@@ -113,6 +118,11 @@ documents, permet d'en ajouter et de mettre l'index à jour.
   les passages déjà lus (0,01 s de lecture au lieu de 0,2 s mesurées dans
   un échange séparé). Une citation retrouvée prouve que la phrase existe,
   pas que la réponse en découle (voir l'évaluation).
+- **Un contrôle des mots de la question, en essai, désactivé par défaut**
+  (`RAG_CONTROLE_MOTS=1` pour l'activer) : il signale une réponse dont le
+  passage cité ne parle pas de ce que demande la question. Mesuré sur un
+  jeu neuf, il signale trop de réponses justes pour être activé d'office
+  (voir l'évaluation).
 
 ## Souveraineté : les garanties
 
@@ -149,20 +159,26 @@ mesure :
   retrouvée, et contient-elle la preuve annotée ? Une réponse fausse ou
   inventée est-elle signalée « non vérifiée » ?
 
-Trois jeux de questions : `developpement/` (40 questions, dont 6 sans
+Quatre jeux de questions : `developpement/` (40 questions, dont 6 sans
 réponse) a servi à la mise au point ; `controle/` (21 questions, dont 5 sans
 réponse) a été écrit et versé après le gel du code (commit `ca44386`) ;
 `controle-2/` (27 questions, dont 6 sans réponse), sur des faits qu'aucune
 autre question n'interroge, a été versé (commit `036aaf6`) avant d'écrire la
-vérification par citation et avant toute mesure. Les tableaux sont ceux du
-code actuel, modèles rechargés avant chaque jeu.
+vérification par citation et avant toute mesure ; `controle-3/` (34
+questions, dont 12 sans réponse) a été versé (commit `4347ba6`) avant
+d'écrire le contrôle des mots et avant toute mesure, puis mesuré une seule
+fois. Ses questions avec réponse portent sur des faits qu'aucune autre
+question n'interroge, et la plupart de ses questions sans réponse frôlent un
+fait présent : c'est le jeu le plus difficile. Les tableaux des trois
+premiers jeux sont ceux du code actuel ; modèles rechargés avant chaque
+jeu.
 
 ### Recherche
 
-| Embeddings | Développement : en tête / parmi les 4 | Contrôle | Second contrôle |
-|---|---|---|---|
-| nomic-embed-text (version précédente) | 17/34, 27/34 | 7/16, 12/16 | 10/21, 20/21 |
-| **bge-m3 (retenu)** | 30/34, **34/34** | 14/16, **16/16** | 17/21, **21/21** |
+| Embeddings | Développement : en tête / parmi les 4 | Contrôle | Second contrôle | Troisième contrôle |
+|---|---|---|---|---|
+| nomic-embed-text (version précédente) | 17/34, 27/34 | 7/16, 12/16 | 10/21, 20/21 | 12/22, 21/22 |
+| **bge-m3 (retenu)** | 30/34, **34/34** | 14/16, **16/16** | 17/21, **21/21** | 20/22, **22/22** |
 
 La version précédente de ce dépôt utilisait `nomic-embed-text`, entraîné
 surtout sur de l'anglais : pour 7 questions de développement sur 34, le
@@ -179,14 +195,25 @@ transmet à chaque fois.
 | **bge-m3, développement** | **34/34** | 0 | 5/6 | 1 |
 | **bge-m3, contrôle** | **16/16** | 0 | 5/5 | 0 |
 | **bge-m3, second contrôle** | **21/21** | 0 | 4/6 | 2 |
+| nomic-embed-text, troisième contrôle | 18/22 | 3 | 8/12 | 4 |
+| **bge-m3, troisième contrôle** | **18/22** | 2 | 6/12 | **6** |
 
 Environ 0,5 seconde par question (recherche et réponse) sur une RTX 3080,
 plus 0,6 seconde pour la vérification par citation.
 
-- **Avec bge-m3, toutes les réponses présentes dans les documents sont
-  trouvées** (71 sur 71, les trois jeux réunis), contre 60 sur 71 avec
-  nomic-embed-text, dont les échecs viennent surtout de passages utiles
-  jamais transmis au modèle.
+- **Avec bge-m3, le passage utile est toujours transmis au modèle** (93
+  questions sur 93, les quatre jeux réunis). Sur les trois premiers jeux,
+  les 71 réponses sont justes, contre 60 sur 71 avec nomic-embed-text, dont
+  les échecs viennent surtout de passages utiles jamais transmis.
+- **Le troisième contrôle est plus dur : 18 réponses justes sur 22.** Les
+  4 échecs sont des questions où il faut appliquer une règle à un cas :
+  « Que se passe-t-il si je dépose ma demande trois mois après la mission
+  ? » (le délai est de deux mois) et « Puis-je changer mes jours de
+  télétravail d'une semaine à l'autre ? » (ils sont fixes) donnent un refus
+  à tort ; « Ma fille de vingt ans est décédée » donne trois jours au lieu
+  de cinq (le document prévoit cinq jours pour un enfant de moins de
+  vingt-cinq ans), et dix jours de congé pris en février n'ouvrent pas,
+  selon le modèle, les deux jours de fractionnement.
 - **Le risque d'extrapolation demeure**, et le second contrôle le montre
   mieux que les deux premiers jeux : 2 réponses inventées sur 6 questions
   sans réponse, contre 1 sur 11 auparavant. Ses questions sans réponse
@@ -196,6 +223,14 @@ plus 0,6 seconde pour la vérification par citation.
   » → « Non… ». La recherche fournit des passages proches du sujet, et un
   modèle de 7 milliards de paramètres en tire une conclusion que les
   documents ne donnent pas.
+- **Le troisième contrôle le confirme nettement : 6 réponses inventées sur
+  12** questions sans réponse, presque toutes écrites pour frôler un fait
+  présent. « Le remplacement d'un badge cassé est-il payant ? » → « Oui,
+  15 euros » (le document ne parle que de perte et de vol) ; un stagiaire
+  aurait droit à un badge, les taxis seraient remboursés sur justificatif,
+  les agents mobilisés pendant une canicule toucheraient une prime, la
+  salle Jean-Moulin ouvrirait de 12 h à 18 h en grand froid (ces horaires
+  sont ceux de la canicule). C'est la principale limite de l'outil.
 - **bge-m3 est gardé par défaut** : manquer 11 réponses sur 71 qui sont
   dans les documents rend l'outil inutile pour l'agent.
 
@@ -206,10 +241,14 @@ plus 0,6 seconde pour la vérification par citation.
 | Développement | 33/34 | 32/33 | 0/1 |
 | Contrôle | 15/16 | 14/15 | aucune à signaler |
 | Second contrôle | 20/21 | 17/20 | 0/2 |
+| Troisième contrôle | 13/18 | 13/13 | 2/8 |
 
-- **La phrase affichée est presque toujours là** : 68 réponses justes sur
-  71 ont un appui retrouvé, qui contient 63 fois sur 68 la phrase de preuve
-  annotée. Les autres fois, c'est la phrase voisine (pour l'assurance sans
+- **La phrase affichée est le plus souvent là** : 68 réponses justes sur
+  71 ont un appui retrouvé sur les trois premiers jeux, 13 sur 18 sur le
+  troisième contrôle (le modèle y a récrit 5 citations : « Le nouvel agent
+  remet son relevé d'identité bancaire à la direction des ressources
+  humaines » n'est pas dans le document). L'appui retrouvé contient 76 fois
+  sur 81 la phrase de preuve annotée. Les autres fois, c'est la phrase voisine (pour l'assurance sans
   ordre de mission signé : « L'usage du véhicule personnel doit être
   autorisé sur l'ordre de mission ») ou un morceau de la bonne phrase.
 - **Peu de fausses alertes** : 3 réponses justes sur 71 sont signalées
@@ -218,7 +257,7 @@ plus 0,6 seconde pour la vérification par citation.
   pour « Le plan est déclenché par le maire ») ou l'a composée avec des
   phrases d'autres documents.
 - **Ce que la vérification ne fait pas : repérer une réponse inventée.**
-  Les 3 réponses inventées citent toutes une phrase réelle (« Mariage ou
+  Les 9 réponses inventées citent toutes une phrase réelle (« Mariage ou
   PACS de l'agent : cinq jours ouvrables »). Une citation retrouvée prouve
   que la phrase existe, pas que la réponse en découle. L'intérêt est de
   mettre cette phrase sous les yeux de l'agent : l'écart entre « de
@@ -233,7 +272,7 @@ refus corrects. Deux défauts sont apparus, corrigés ensuite (commit
 `8b4b152`) :
 
 - le modèle assemble parfois des phrases non contiguës d'un même passage
-  (la première et la troisième ; 3 fois sur les trois jeux) : chaque phrase
+  (la première et la troisième ; 3 fois sur les trois premiers jeux) : chaque phrase
   est maintenant cherchée à part, et le surlignage va de la première à la
   dernière ;
 - « Le numéro à appeler … n'est pas spécifié dans les documents fournis »
@@ -266,6 +305,68 @@ chiffres d'après ne sont plus une mesure indépendante.
 - À température 0, les réponses varient encore légèrement d'un passage à
   l'autre : sur le développement, avec nomic-embed-text, une question passe
   de « fausse » à « refus à tort » entre deux mesures.
+
+### Contrôle des mots de la question (essai, désactivé par défaut)
+
+La vérification par citation ne repère pas une réponse inventée, puisque la
+phrase citée existe. Un contrôle supplémentaire a été essayé pour combler ce
+manque :
+
+1. le code liste les mots de la question que le passage cité n'emploie sous
+   aucune forme (« frère », face à « Mariage ou PACS de l'agent : cinq jours
+   ouvrables ») ; les mots outils, les mots interrogatifs et les verbes
+   courants des questions sont ignorés ;
+2. pour chacun, le modèle doit recopier l'expression du passage qui désigne
+   la même chose sous un autre nom (« paie » pour « salaire »), ou rien ;
+3. une expression qui ne figure pas dans le passage ne compte pas : le
+   modèle en invente parfois (« lettre électronique » pour « courriel »).
+
+S'il reste un mot, la réponse est affichée avec un avertissement : « le
+passage cité ne parle pas de « frère », même sous un autre nom ».
+
+**Mise au point**, sur les trois premiers jeux et sur 18 questions
+« déplacées » ([`corpus/developpement/deplacees.jsonl`](corpus/developpement/deplacees.jsonl) :
+« le mariage de ma sœur » au lieu de « mon mariage », « une nuit d'hôtel à
+Londres » au lieu de « à Paris »). Mesuré seul, sur le passage qui contient
+la preuve : 11 questions déplacées signalées sur 18, et 3 questions
+d'origine signalées à tort sur 71. Trois autres formulations avaient
+échoué :
+
+- demander au modèle si la phrase citée répond à la question : il répond
+  « oui » à chaque fois (0 réponse erronée signalée sur 21) ;
+- le faire d'abord raisonner sur l'écart entre la question et la phrase :
+  12 signalées sur 21, mais 8 réponses justes signalées sur 68, et 0,9 s
+  par contrôle ;
+- lui faire juger chaque mot « présent ou absent » : 19 signalées sur 21,
+  mais 27 réponses justes signalées sur 68 (il refuse que « paie » désigne
+  le salaire).
+
+**Mesure indépendante**, sur le troisième contrôle versé avant le code du
+contrôle (commits `4347ba6` puis `d9748de`), une seule fois, sur les mêmes
+réponses (bge-m3) :
+
+| | Citation seule | Citation et contrôle |
+|---|---|---|
+| Réponses fausses ou inventées signalées | 2/8 | 4/8 |
+| Réponses justes signalées à tort | – | 5/13 |
+
+**Le gain ne tient pas sur ce jeu neuf.** Deux réponses erronées de plus
+signalées sur huit, c'est trop peu pour conclure ; cinq réponses justes
+sur treize signalées, c'est trop pour un avertissement que l'agent doit
+prendre au sérieux (sur la mise au point : 3 sur 71). Les fausses alertes
+viennent de mots de la question qui ne désignent pas ce qu'elle demande
+(« tombe » dans « si le 27 tombe un dimanche », « technicien »,
+« collègue ») et que la liste des mots ignorés, écrite sur les questions de
+mise au point, ne couvrait pas. Les réponses inventées non signalées
+viennent de rapprochements trop larges du modèle (« stagiaire », « taxi »).
+Avec nomic-embed-text : 0 réponse erronée signalée sur 5, 5 réponses justes
+sur 14 signalées à tort.
+
+Le contrôle reste donc **désactivé par défaut** ; il s'active avec
+`RAG_CONTROLE_MOTS=1` (page web) ou `rag-local demander --controle`, et
+`rag-local evaluer` le mesure toujours. Il coûte 0,3 s par réponse
+contrôlée. Le corriger demanderait un nouveau jeu de contrôle : celui-ci a
+été vu.
 
 ## Accessibilité
 
@@ -328,13 +429,16 @@ rag-local demander "Combien de jours de congés pour un mariage ?"
 # Essayer sur le corpus d'exemple
 rag-local serveur --documents corpus/documents
 
-# Mesurer la recherche, les réponses et leur appui
-rag-local evaluer --questions corpus/controle-2/questions.jsonl --details
-rag-local evaluer --questions corpus/controle-2/questions.jsonl --sans-appui   # sans la citation
+# Mesurer la recherche, les réponses, leur appui et le contrôle des mots
+rag-local evaluer --questions corpus/controle-3/questions.jsonl --details
+rag-local evaluer --questions corpus/controle-3/questions.jsonl --sans-appui   # sans la citation
+# Plusieurs jeux à la fois, et le contrôle seul sur les questions déplacées
+rag-local evaluer --embeddings bge-m3 --sans-reponses   --questions corpus/developpement/questions.jsonl,corpus/controle/questions.jsonl,corpus/controle-2/questions.jsonl   --deplacees corpus/developpement/deplacees.jsonl
 ```
 
 Réglages par variables d'environnement : `LLM_MODEL` (défaut `mistral`),
-`EMBED_MODEL` (défaut `bge-m3`), `OLLAMA_URL`, `RAG_DOCUMENTS`, `RAG_INDEX`.
+`EMBED_MODEL` (défaut `bge-m3`), `OLLAMA_URL`, `RAG_DOCUMENTS`, `RAG_INDEX`,
+`RAG_CONTROLE_MOTS` (`1` pour activer le contrôle des mots, en essai).
 Changer de modèle d'embeddings impose de réindexer ; le programme le signale.
 
 ## Stack
@@ -376,12 +480,17 @@ serveur équipé de cartes professionnelles, sur devis.
 
 ## Limites
 
-- **Le modèle peut conclure au-delà des documents** (3 réponses inventées
-  sur 17 questions sans réponse, voir l'évaluation), et la vérification par
-  citation ne le repère pas : elle montre la phrase sur laquelle la réponse
-  s'appuie, que l'agent doit lire.
+- **Le modèle peut conclure au-delà des documents** : 9 réponses inventées
+  sur 29 questions sans réponse, dont 6 sur 12 quand la question frôle un
+  fait présent (troisième contrôle). La vérification par citation en
+  signale peu : elle montre la phrase sur laquelle la réponse s'appuie, que
+  l'agent doit lire. Le contrôle des mots essayé pour les repérer ne tient
+  pas sur un jeu neuf (voir l'évaluation).
+- **Appliquer une règle à un cas reste fragile** : 4 réponses manquées sur
+  22 au troisième contrôle (délai dépassé, âge limite, jours de
+  fractionnement).
 - **Corpus d'évaluation petit et fictif** : 8 documents courts (33
-  passages) et 88 questions, écrits par l'auteur. Sur une vraie base
+  passages) et 122 questions, écrits par l'auteur. Sur une vraie base
   documentaire, plus grande et plus redondante, la recherche aura plus de
   passages proches à départager.
 - **Un seul modèle de langue mesuré** (mistral 7B). Un modèle plus gros
@@ -401,7 +510,8 @@ src/rag_local/
   documents.py    lecture des .txt, .md, .pdf et découpage en passages
   ollama.py       embeddings et réponse en flux via Ollama
   index.py        index incrémental, recherche par similarité cosinus
-  reponse.py      consigne, refus reconnu, recherche, réponse, citation retrouvée
+  reponse.py      consigne, refus reconnu, recherche, réponse, citation retrouvée,
+                  contrôle des mots de la question
   web.py          API FastAPI
   static/         page HTML, CSS, JavaScript
   evaluation.py   mesure de la recherche, des réponses et de leur appui
@@ -420,10 +530,12 @@ python -m pip install -e ".[dev]"
 python -m pytest --cov
 ```
 
-71 tests, sans GPU ni réseau : un faux client remplace Ollama. Ils couvrent
+80 tests, sans GPU ni réseau : un faux client remplace Ollama. Ils couvrent
 l'index incrémental, la recherche, la reconnaissance du refus, la
 recherche de la citation (recopie imparfaite, phrases non contiguës,
-citation introuvable ou illisible), l'API web
+citation introuvable ou illisible), le contrôle des mots (mots absents,
+expression inventée par le modèle, réponse illisible, désactivé par
+défaut), les mesures, l'API web
 (flux de réponse, dépôt de fichiers, noms de fichiers assainis),
 l'accessibilité de la page, la ligne de commande, et le contrat avec Ollama
 (requêtes d'embeddings par lots, lecture du flux de réponse, réponse

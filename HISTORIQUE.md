@@ -1,0 +1,286 @@
+# Historique des mesures
+
+Les résultats de la **version actuelle** sont dans le
+[README](README.md#résultats-de-la-version-actuelle). Ce fichier garde,
+du plus récent au plus ancien, les mesures des versions précédentes et des
+essais qui n'ont pas été retenus. Chaque chiffre vaut pour la version de
+l'époque : le modèle de langue, la consigne et les jeux de questions ont
+changé depuis.
+
+| Date | Changement | Décision |
+|---|---|---|
+| 2 décembre 2026 | [Fil des titres en tête des passages](#2-décembre-2026--fil-des-titres-en-tête-des-passages) | non retenu, disponible en option |
+| 2 décembre 2026 | [mistral-nemo 12B à la place de mistral 7B, nouvelle consigne](#2-décembre-2026--mistral-nemo-12b-à-la-place-de-mistral-7b) | retenu |
+| 28 novembre 2026 | [Contrôle des mots de la question](#28-novembre-2026--contrôle-des-mots-de-la-question) | non retenu, disponible en option |
+| 26 novembre 2026 | [Vérification par citation, mise au point](#26-novembre-2026--vérification-par-citation) | retenu |
+| 26 novembre 2026 | [bge-m3 à la place de nomic-embed-text ; réponses de mistral 7B](#26-novembre-2026--bge-m3-à-la-place-de-nomic-embed-text) | retenu |
+
+## 2 décembre 2026 : fil des titres en tête des passages
+
+Idée : commencer chaque passage par le fil des titres dont il relève (« Décès
+d'un proche › Fonction publique hospitalière (FPH) »), pour qu'un passage
+coupé au milieu d'une fiche dise encore à qui il s'applique. Sur la mise au
+point, avec mistral-nemo : 88 réponses justes sur 105 au lieu de 93, 2
+inventées au lieu de 1, et sur le corpus réel, le bon passage parmi les 4
+premiers 10 fois sur 12 au lieu de 12. Il a donc été laissé de côté avant
+la mesure finale, qui le confirme : sur le contrôle du corpus réel, bon
+passage en tête 14 fois sur 22 au lieu de 19, et 14 réponses justes au
+lieu de 16. Hypothèse : le titre de la fiche, long et répété dans chacun
+de ses passages, les rend tous semblables et noie ce qui les distingue. Il
+reste disponible (`RAG_EN_TETES=1`).
+
+## 2 décembre 2026 : mistral-nemo 12B à la place de mistral 7B
+
+Le point faible de la version précédente était l'extrapolation : sur une
+question sans réponse dans les documents, mistral 7B tirait des passages
+proches une conclusion qu'ils ne donnent pas. Deux leviers ont été essayés
+sur les jeux déjà vus (développement, trois premiers contrôles,
+développement du corpus réel), sans toucher aux deux jeux neufs :
+
+| Mise au point, jeux déjà vus | Réponses justes (sur 105) | Réponses inventées (sur 33) |
+|---|---|---|
+| mistral 7B, consigne précédente | 103 | 11 |
+| mistral-nemo 12B, consigne précédente | 56 | 1 |
+| **mistral-nemo 12B, nouvelle consigne** | **93** | **1** |
+| mistral 7B, nouvelle consigne | 101 | 11 |
+
+mistral-nemo n'invente presque jamais, mais avec la consigne précédente il
+était trop littéral : il refusait dès que les extraits employaient d'autres
+mots que la question, ou qu'il fallait appliquer une règle générale à un
+cas (« les policiers municipaux ont-ils droit au télétravail ? », quand la
+charte exclut « la police municipale »). La nouvelle consigne le lui
+demande explicitement, avec deux exemples tirés des jeux de mise au point.
+
+**Mesure unique sur les deux jeux neufs** :
+
+| | Contrôle 4 (fictif) : justes, inventées | Corpus réel : justes, inventées | Ensemble |
+|---|---|---|---|
+| Version précédente (mistral 7B, commit `ed1d919`) | 22/24, 8/12 | 20/22, 3/8 | 42/46, **11/20** |
+| **mistral-nemo 12B (retenu)** | 20/24, 0/12 | 16/22, 1/8 | 36/46, **1/20** |
+| mistral 7B avec la nouvelle consigne | 22/24, 9/12 | 18/22, 3/8 | 40/46, 12/20 |
+
+- **Le gain tient sur les jeux neufs** : 1 réponse inventée sur 20 au lieu
+  de 11. Les réponses erronées données comme des réponses (fausses ou
+  inventées) passent de 15 à 3 sur 66 questions. Le gain vient du modèle,
+  pas de la consigne : mistral 7B avec la nouvelle consigne invente autant.
+- **Le prix : des refus.** 8 questions sur 46 dont la réponse est dans les
+  documents reçoivent « Je ne trouve pas cette information » (aucune avec
+  la version précédente). Ce sont surtout des cas où il faut appliquer une
+  règle (« Je suis arrivé dans mon poste il y a quatre mois : puis-je
+  demander le télétravail ? », quand il faut six mois d'ancienneté) ou
+  relier deux mots (« voiture personnelle », « véhicule personnel »). Pour
+  un service public, un refus coûte moins qu'une réponse fausse affirmée :
+  la page affiche toujours les passages consultés, que l'agent peut lire.
+- **Plus lourd** : environ 0,7 à 0,9 s par réponse et 0,9 s pour la
+  citation (0,5 à 0,8 s, et 0,6 à 0,8 s, avec mistral 7B), et 8,3 Go de mémoire graphique
+  avec bge-m3 au lieu de 5,6. `LLM_MODEL=mistral` reste possible sur une
+  carte plus petite.
+- **La citation suit** : sur l'ensemble des jeux, la phrase qui appuie la
+  réponse est retrouvée pour 122 réponses justes sur 129.
+
+## 28 novembre 2026 : contrôle des mots de la question
+
+Essayé avec mistral 7B, avant le changement de modèle.
+
+La vérification par citation ne repère pas une réponse inventée, puisque la
+phrase citée existe. Un contrôle supplémentaire a été essayé pour combler ce
+manque :
+
+1. le code liste les mots de la question que le passage cité n'emploie sous
+   aucune forme (« frère », face à « Mariage ou PACS de l'agent : cinq jours
+   ouvrables ») ; les mots outils, les mots interrogatifs et les verbes
+   courants des questions sont ignorés ;
+2. pour chacun, le modèle doit recopier l'expression du passage qui désigne
+   la même chose sous un autre nom (« paie » pour « salaire »), ou rien ;
+3. une expression qui ne figure pas dans le passage ne compte pas : le
+   modèle en invente parfois (« lettre électronique » pour « courriel »).
+
+S'il reste un mot, la réponse est affichée avec un avertissement : « le
+passage cité ne parle pas de « frère », même sous un autre nom ».
+
+**Mise au point**, sur les trois premiers jeux et sur 18 questions
+« déplacées » ([`corpus/developpement/deplacees.jsonl`](corpus/developpement/deplacees.jsonl) :
+« le mariage de ma sœur » au lieu de « mon mariage », « une nuit d'hôtel à
+Londres » au lieu de « à Paris »). Mesuré seul, sur le passage qui contient
+la preuve : 11 questions déplacées signalées sur 18, et 3 questions
+d'origine signalées à tort sur 71. Trois autres formulations avaient
+échoué :
+
+- demander au modèle si la phrase citée répond à la question : il répond
+  « oui » à chaque fois (0 réponse erronée signalée sur 21) ;
+- le faire d'abord raisonner sur l'écart entre la question et la phrase :
+  12 signalées sur 21, mais 8 réponses justes signalées sur 68, et 0,9 s
+  par contrôle ;
+- lui faire juger chaque mot « présent ou absent » : 19 signalées sur 21,
+  mais 27 réponses justes signalées sur 68 (il refuse que « paie » désigne
+  le salaire).
+
+**Mesure indépendante**, sur le troisième contrôle versé avant le code du
+contrôle (commits `4347ba6` puis `d9748de`), une seule fois, sur les mêmes
+réponses (bge-m3) :
+
+| | Citation seule | Citation et contrôle |
+|---|---|---|
+| Réponses fausses ou inventées signalées | 2/8 | 4/8 |
+| Réponses justes signalées à tort | – | 5/13 |
+
+**Le gain ne tient pas sur ce jeu neuf.** Deux réponses erronées de plus
+signalées sur huit, c'est trop peu pour conclure ; cinq réponses justes
+sur treize signalées, c'est trop pour un avertissement que l'agent doit
+prendre au sérieux (sur la mise au point : 3 sur 71). Les fausses alertes
+viennent de mots de la question qui ne désignent pas ce qu'elle demande
+(« tombe » dans « si le 27 tombe un dimanche », « technicien »,
+« collègue ») et que la liste des mots ignorés, écrite sur les questions de
+mise au point, ne couvrait pas. Les réponses inventées non signalées
+viennent de rapprochements trop larges du modèle (« stagiaire », « taxi »).
+Avec nomic-embed-text : 0 réponse erronée signalée sur 5, 5 réponses justes
+sur 14 signalées à tort.
+
+Le contrôle reste donc **désactivé par défaut** ; il s'active avec
+`RAG_CONTROLE_MOTS=1` (page web) ou `rag-local demander --controle`, et
+`rag-local evaluer` le mesure toujours. Il coûte 0,3 s par réponse
+contrôlée. Le corriger demanderait un nouveau jeu de contrôle : celui-ci a
+été vu.
+
+## 26 novembre 2026 : vérification par citation
+
+Mesures avec mistral 7B et bge-m3, sur le corpus fictif.
+
+| Jeu | Réponses justes appuyées | dont appui contenant la preuve | Réponses fausses ou inventées signalées |
+|---|---|---|---|
+| Développement | 33/34 | 32/33 | 0/1 |
+| Contrôle | 15/16 | 14/15 | aucune à signaler |
+| Second contrôle | 20/21 | 17/20 | 0/2 |
+| Troisième contrôle | 13/18 | 13/13 | 2/8 |
+
+- **La phrase affichée est le plus souvent là** : 68 réponses justes sur
+  71 ont un appui retrouvé sur les trois premiers jeux, 13 sur 18 sur le
+  troisième contrôle (le modèle y a récrit 5 citations : « Le nouvel agent
+  remet son relevé d'identité bancaire à la direction des ressources
+  humaines » n'est pas dans le document). L'appui retrouvé contient 76 fois
+  sur 81 la phrase de preuve annotée. Les autres fois, c'est la phrase voisine (pour l'assurance sans
+  ordre de mission signé : « L'usage du véhicule personnel doit être
+  autorisé sur l'ordre de mission ») ou un morceau de la bonne phrase.
+- **Peu de fausses alertes** : 3 réponses justes sur 71 sont signalées
+  « non vérifiées », parce que le modèle a récrit sa citation (« l'agent
+  préviendra » pour « l'agent prévient », « Le maire décide de déclencher »
+  pour « Le plan est déclenché par le maire ») ou l'a composée avec des
+  phrases d'autres documents.
+- **Ce que la vérification ne fait pas : repérer une réponse inventée.**
+  Les 9 réponses inventées citent toutes une phrase réelle (« Mariage ou
+  PACS de l'agent : cinq jours ouvrables »). Une citation retrouvée prouve
+  que la phrase existe, pas que la réponse en découle. L'intérêt est de
+  mettre cette phrase sous les yeux de l'agent : l'écart entre « de
+  l'agent » et « de mon frère » se voit d'un coup d'œil.
+- Avec nomic-embed-text : 58 réponses justes appuyées sur 60, et 1 réponse
+  erronée signalée sur 6.
+
+**Mesure avant correction, puis corrections.** La première mesure du code
+de vérification (commit `5172cad`) donnait 32/34, 15/16 et, sur le second
+contrôle, seule mesure indépendante, 18/21 réponses justes appuyées et 3/6
+refus corrects. Deux défauts sont apparus, corrigés ensuite (commit
+`8b4b152`) :
+
+- le modèle assemble parfois des phrases non contiguës d'un même passage
+  (la première et la troisième ; 3 fois sur les trois premiers jeux) : chaque phrase
+  est maintenant cherchée à part, et le surlignage va de la première à la
+  dernière ;
+- « Le numéro à appeler … n'est pas spécifié dans les documents fournis »
+  n'était pas reconnu comme un refus, et comptait comme une réponse
+  inventée.
+
+Ces corrections ont été faites après avoir vu le second contrôle : les
+chiffres d'après ne sont plus une mesure indépendante.
+
+**Ce qui a changé pendant la mise au point.**
+
+- La détection du refus ne reconnaissait d'abord que la phrase imposée ; le
+  modèle dit parfois la même chose avec ses mots (« La cantine du personnel
+  n'est pas mentionnée dans les extraits »), ce qui était compté à tort comme
+  une réponse inventée. Quelques tournures précises sont maintenant
+  reconnues ; un test vérifie qu'une simple négation (« les amendes ne sont
+  pas remboursées ») n'est pas prise pour un refus.
+- Le recouvrement entre deux passages voisins repartait du premier mot
+  venu : un passage pouvait commencer par « jours », fin d'un titre coupé.
+  Il repart maintenant d'un début de ligne quand il y en a un. Mesures avec
+  l'ancien découpage (34 passages au lieu de 33) : bge-m3 en tête 31/34 et
+  15/16, réponses justes 34/34 et 16/16, refus corrects 5/6 et 3/5 ;
+  nomic-embed-text réponses justes 26/34 et 15/16.
+- **Le temps par question est passé de 4,7 s à 0,5 s** en joignant Ollama
+  sur `127.0.0.1` au lieu de `localhost`. Sous Windows, `localhost` essaie
+  d'abord l'IPv6 (`::1`), où Ollama n'écoute pas, et chaque connexion perdait
+  environ 2 secondes ; une question en ouvre deux (vecteur, réponse). Le
+  découvrir a demandé de mesurer le temps passé dans Ollama (0,5 s pour la
+  citation) et de le comparer au temps total (2,9 s).
+- À température 0, les réponses varient encore légèrement d'un passage à
+  l'autre : sur le développement, avec nomic-embed-text, une question passe
+  de « fausse » à « refus à tort » entre deux mesures.
+
+## 26 novembre 2026 : bge-m3 à la place de nomic-embed-text
+
+### Recherche
+
+| Embeddings | Développement : en tête / parmi les 4 | Contrôle | Second contrôle | Troisième contrôle | Quatrième contrôle |
+|---|---|---|---|---|---|
+| nomic-embed-text (version précédente) | 17/34, 27/34 | 7/16, 12/16 | 10/21, 20/21 | 12/22, 21/22 | non mesuré |
+| **bge-m3 (retenu)** | 30/34, **34/34** | 14/16, **16/16** | 17/21, **21/21** | 20/22, **22/22** | 20/24, **24/24** |
+
+Corpus réel, bge-m3 : 10/12 en tête et 12/12 parmi les 4 en mise au point,
+19/22 et 20/22 au contrôle.
+
+La version précédente de ce dépôt utilisait `nomic-embed-text`, entraîné
+surtout sur de l'anglais : pour 7 questions de développement sur 34, le
+passage utile n'était même pas transmis au modèle. `bge-m3`, multilingue, le
+transmet à chaque fois.
+
+### Réponses avec mistral 7B
+
+Mesures de la version d'alors : mistral 7B, consigne précédente, corpus
+fictif.
+
+| Embeddings, jeu | Questions avec réponse : justes | Refus à tort | Questions sans réponse : refus correct | Réponses inventées |
+|---|---|---|---|---|
+| nomic-embed-text, développement | 27/34 | 4 | 6/6 | 0 |
+| nomic-embed-text, contrôle | 13/16 | 2 | 5/5 | 0 |
+| nomic-embed-text, second contrôle | 20/21 | 0 | 5/6 | 1 |
+| **bge-m3, développement** | **34/34** | 0 | 5/6 | 1 |
+| **bge-m3, contrôle** | **16/16** | 0 | 5/5 | 0 |
+| **bge-m3, second contrôle** | **21/21** | 0 | 4/6 | 2 |
+| nomic-embed-text, troisième contrôle | 18/22 | 3 | 8/12 | 4 |
+| **bge-m3, troisième contrôle** | **18/22** | 2 | 6/12 | **6** |
+
+Environ 0,5 seconde par question (recherche et réponse) sur une RTX 3080,
+plus 0,6 seconde pour la vérification par citation.
+
+- **Avec bge-m3, le passage utile est toujours transmis au modèle** (93
+  questions sur 93, les quatre jeux réunis). Sur les trois premiers jeux,
+  les 71 réponses sont justes, contre 60 sur 71 avec nomic-embed-text, dont
+  les échecs viennent surtout de passages utiles jamais transmis.
+- **Le troisième contrôle est plus dur : 18 réponses justes sur 22.** Les
+  4 échecs sont des questions où il faut appliquer une règle à un cas :
+  « Que se passe-t-il si je dépose ma demande trois mois après la mission
+  ? » (le délai est de deux mois) et « Puis-je changer mes jours de
+  télétravail d'une semaine à l'autre ? » (ils sont fixes) donnent un refus
+  à tort ; « Ma fille de vingt ans est décédée » donne trois jours au lieu
+  de cinq (le document prévoit cinq jours pour un enfant de moins de
+  vingt-cinq ans), et dix jours de congé pris en février n'ouvrent pas,
+  selon le modèle, les deux jours de fractionnement.
+- **Le risque d'extrapolation demeure**, et le second contrôle le montre
+  mieux que les deux premiers jeux : 2 réponses inventées sur 6 questions
+  sans réponse, contre 1 sur 11 auparavant. Ses questions sans réponse
+  frôlent des faits présents : « Combien de jours de congé pour le mariage
+  de mon frère ? » → « Cinq jours ouvrables » (c'est le mariage de l'agent) ;
+  « Puis-je lire mes courriels professionnels sur mon téléphone personnel ?
+  » → « Non… ». La recherche fournit des passages proches du sujet, et un
+  modèle de 7 milliards de paramètres en tire une conclusion que les
+  documents ne donnent pas.
+- **Le troisième contrôle le confirme nettement : 6 réponses inventées sur
+  12** questions sans réponse, presque toutes écrites pour frôler un fait
+  présent. « Le remplacement d'un badge cassé est-il payant ? » → « Oui,
+  15 euros » (le document ne parle que de perte et de vol) ; un stagiaire
+  aurait droit à un badge, les taxis seraient remboursés sur justificatif,
+  les agents mobilisés pendant une canicule toucheraient une prime, la
+  salle Jean-Moulin ouvrirait de 12 h à 18 h en grand froid (ces horaires
+  sont ceux de la canicule). C'est la principale limite de l'outil.
+- **bge-m3 est gardé par défaut** : manquer 11 réponses sur 71 qui sont
+  dans les documents rend l'outil inutile pour l'agent.

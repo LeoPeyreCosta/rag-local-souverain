@@ -14,24 +14,28 @@ seulement.
 
 **En bref**
 
-- **Mesuré** sur 122 questions d'agents et 8 documents fictifs (40 questions
-  de mise au point, 82 de contrôle en trois jeux, chacun versé avant toute
-  mesure) : le passage qui contient la réponse est fourni au modèle pour 93
-  questions sur 93, et 89 réponses sur 93 sont justes. La phrase qui appuie
-  la réponse est retrouvée dans les documents pour 81 réponses justes sur
-  89. Environ 1 seconde par question sur une RTX 3080, vérification comprise.
-- **Point faible** : sur 29 questions dont la réponse n'est pas dans les
-  documents, le modèle invente 9 fois, dont 6 sur les 12 questions du
-  troisième contrôle, écrites pour frôler un fait présent (« badge cassé »
-  quand seuls la perte et le vol sont prévus). Un contrôle essayé pour les
-  repérer ne tient pas sur ce jeu neuf ; il reste désactivé
-  ([Contrôle des mots](#contrôle-des-mots-de-la-question-essai-désactivé-par-défaut)).
-- **Lancer** : `pip install -e .`, `ollama pull mistral`, `ollama pull
+- **Mesuré** sur 204 questions d'agents : 158 sur 8 documents fictifs d'une
+  commune, 46 sur 37 vraies fiches de service-public.gouv.fr pour les agents
+  publics. 151 questions ont leur réponse dans les documents, 53 non. Chaque
+  jeu de contrôle a été versé avant la modification qu'il mesure.
+- **Ce qui a changé** : le modèle de langue est passé de mistral 7B à
+  mistral-nemo 12B, qui invente beaucoup moins quand la réponse n'est pas
+  dans les documents. Sur les deux derniers jeux de contrôle, mesurés une
+  seule fois : **1 réponse inventée sur 20** au lieu de 11. En contrepartie,
+  36 réponses justes sur 46 au lieu de 42 : le modèle refuse plus souvent
+  quand la réponse est là, et la page affiche alors les passages consultés.
+- **Ensemble des jeux, version actuelle** : 129 réponses justes sur 151,
+  2 réponses inventées sur 53 ; la phrase qui appuie la réponse est
+  retrouvée dans les documents pour 122 réponses justes sur 129. Environ
+  1,5 à 2 secondes par question sur une RTX 3080, vérification comprise.
+- **Lancer** : `pip install -e .`, `ollama pull mistral-nemo`, `ollama pull
   bge-m3`, puis `rag-local serveur --documents corpus/documents`, ouvrir
   http://127.0.0.1:8000 et cliquer « Mettre à jour l'index »
   ([Installation](#installation)).
-- **Limites** : corpus petit et fictif, écrit par l'auteur ; le modèle peut
-  conclure au-delà des documents, et la vérification le repère rarement
+- **Limites** : questions écrites par l'auteur ; le modèle refuse environ
+  une question sur six dont la réponse est pourtant dans les documents,
+  surtout quand il faut appliquer une règle à un cas ; il confond parfois
+  les règles en vigueur et celles de l'an prochain, et lit mal un tableau
   ([Limites](#limites)).
 - **Accessibilité** : page vérifiée au clavier, dans l'arbre
   d'accessibilité et critère RGAA par critère ; ni audit ni essai au lecteur
@@ -40,28 +44,29 @@ seulement.
 ## Exemple (réponses réelles)
 
 Sur le corpus d'évaluation (huit documents internes d'une commune fictive),
-avec mistral 7B et bge-m3 :
+avec mistral-nemo et bge-m3 :
 
 ```text
 Question : Combien de jours de télétravail par semaine pour un temps plein ?
-Réponse  : Deux jours par semaine pour un agent à temps plein.          (0,9 s)
+Réponse  : Le télétravail est limité à deux jours par semaine pour un
+           agent à temps complet.                                       (0,3 s)
 Appui    : « Le télétravail est limité à deux jours par semaine pour un
            agent à temps complet » (03-charte-teletravail.md)
 
 Question : Quel est le montant de la prime de Noël ?
-Réponse  : Je ne trouve pas cette information dans les documents.       (0,3 s)
+Réponse  : Je ne trouve pas cette information dans les documents.       (0,4 s)
 
 Question : Combien de jours de congé pour le mariage de mon frère ?
-Réponse  : Cinq jours ouvrables.                                        (0,6 s)
-Appui    : « Mariage ou PACS de l'agent : cinq jours ouvrables »
-           (04-conges-et-absences.md)
+Réponse  : Je ne trouve pas cette information dans les documents.       (0,4 s)
 ```
 
-La troisième réponse est fausse : les documents ne prévoient rien pour le
-mariage d'un frère. La vérification ne la signale pas, puisque la phrase
-citée existe bel et bien ; mais elle affiche « de l'agent », et l'erreur se
-voit en une ligne. C'est le rôle de l'appui : rendre la vérification
-rapide, pas la remplacer.
+Les documents ne prévoient rien pour le mariage d'un frère, seulement pour
+celui de l'agent. L'ancienne version (mistral 7B) répondait « Cinq jours
+ouvrables », en citant « Mariage ou PACS de l'agent : cinq jours
+ouvrables » : une phrase réelle, qui ne répond pas à la question. C'est
+l'erreur que le changement de modèle a fait presque disparaître (voir
+l'évaluation). Quand une réponse est donnée, la phrase qui l'appuie reste
+affichée : c'est elle qui rend la vérification rapide.
 
 Dans la page web, la réponse s'écrit au fil de l'eau ; la phrase qui
 l'appuie s'affiche dessous et est surlignée dans son passage, déplié
@@ -83,9 +88,9 @@ documents, permet d'en ajouter et de mettre l'index à jour.
         │
         ├─► 4 passages les plus proches dans l'index (index.json, cosinus)
         │
-        ├─► consigne + passages + question ──► Ollama (mistral) [GPU local]
+        ├─► consigne + passages + question ──► Ollama (mistral-nemo) [GPU local]
         │
-        └─► « recopie la phrase qui justifie ta réponse » ──► Ollama (mistral)
+        └─► « recopie la phrase qui justifie ta réponse » ──► Ollama (mistral-nemo)
               puis le code cherche cette citation dans les 4 passages
                                                      │
           réponse en flux NDJSON : passages, texte, appui (trouvé ?), fin (refus ?)
@@ -97,8 +102,8 @@ documents, permet d'en ajouter et de mettre l'index à jour.
   500 caractères qui se chevauchent. L'index garde l'empreinte de chaque
   document : une mise à jour ne recalcule que les documents nouveaux ou
   modifiés.
-- **Les sources viennent de la recherche, pas du modèle.** Un modèle de 7
-  milliards de paramètres numérote mal ses références ; le programme affiche
+- **Les sources viennent de la recherche, pas du modèle.** Un petit modèle
+  local numérote mal ses références ; le programme affiche
   donc lui-même les passages consultés, dans l'ordre de la recherche.
 - **Un refus reconnaissable.** Quand les extraits ne contiennent pas la
   réponse, la consigne impose une phrase fixe (« Je ne trouve pas cette
@@ -144,11 +149,21 @@ documents, permet d'en ajouter et de mettre l'index à jour.
 
 ## Évaluation
 
-Huit documents internes d'une commune fictive (accueil des agents, frais de
-déplacement, télétravail, congés, sécurité informatique, accueil du public,
-protection des données, plan canicule) et des questions d'agents annotées
-(voir [`corpus/README.md`](corpus/README.md)). Pour chaque question, on
-mesure :
+Deux corpus, avec des questions d'agents annotées :
+
+- **fictif** : huit documents internes d'une commune (accueil des agents,
+  frais de déplacement, télétravail, congés, sécurité informatique, accueil
+  du public, protection des données, plan canicule), voir
+  [`corpus/README.md`](corpus/README.md) ;
+- **réel** : 37 fiches pratiques de service-public.gouv.fr sur les congés et
+  les conditions de travail dans la fonction publique (DILA, Licence
+  Ouverte), voir [`corpus/service-public/README.md`](corpus/service-public/README.md).
+  1 829 passages au lieu de 33, des règles qui diffèrent selon la fonction
+  publique (État, territoriale, hospitalière), et deux versions des mêmes
+  règles : celles de 2026 et celles qui s'appliquent à partir du 1er janvier
+  2027.
+
+Pour chaque question, on mesure :
 
 - **la recherche** : le passage qui contient la réponse arrive-t-il en tête,
   ou au moins parmi les 4 passages donnés au modèle ?
@@ -169,23 +184,121 @@ questions, dont 12 sans réponse) a été versé (commit `4347ba6`) avant
 d'écrire le contrôle des mots et avant toute mesure, puis mesuré une seule
 fois. Ses questions avec réponse portent sur des faits qu'aucune autre
 question n'interroge, et la plupart de ses questions sans réponse frôlent un
-fait présent : c'est le jeu le plus difficile. Les tableaux des trois
-premiers jeux sont ceux du code actuel ; modèles rechargés avant chaque
-jeu.
+fait présent. `controle-4/` (36 questions, dont 12 sans réponse, commit
+`e557ba8`) et le contrôle du corpus réel (30 questions, dont 8 sans
+réponse, commit `ed1d919`) ont été versés avant le changement de modèle de
+langue et de consigne, puis mesurés une seule fois (code gelé au commit
+`8b66640`). Modèles rechargés avant chaque jeu.
+
+### Modèle de langue : mistral-nemo 12B à la place de mistral 7B
+
+Le point faible de la version précédente était l'extrapolation : sur une
+question sans réponse dans les documents, mistral 7B tirait des passages
+proches une conclusion qu'ils ne donnent pas. Deux leviers ont été essayés
+sur les jeux déjà vus (développement, trois premiers contrôles,
+développement du corpus réel), sans toucher aux deux jeux neufs :
+
+| Mise au point, jeux déjà vus | Réponses justes (sur 105) | Réponses inventées (sur 33) |
+|---|---|---|
+| mistral 7B, consigne précédente | 103 | 11 |
+| mistral-nemo 12B, consigne précédente | 56 | 1 |
+| **mistral-nemo 12B, nouvelle consigne** | **93** | **1** |
+| mistral 7B, nouvelle consigne | 101 | 11 |
+
+mistral-nemo n'invente presque jamais, mais avec la consigne précédente il
+était trop littéral : il refusait dès que les extraits employaient d'autres
+mots que la question, ou qu'il fallait appliquer une règle générale à un
+cas (« les policiers municipaux ont-ils droit au télétravail ? », quand la
+charte exclut « la police municipale »). La nouvelle consigne le lui
+demande explicitement, avec deux exemples tirés des jeux de mise au point.
+
+**Mesure unique sur les deux jeux neufs** :
+
+| | Contrôle 4 (fictif) : justes, inventées | Corpus réel : justes, inventées | Ensemble |
+|---|---|---|---|
+| Version précédente (mistral 7B, commit `ed1d919`) | 22/24, 8/12 | 20/22, 3/8 | 42/46, **11/20** |
+| **Version actuelle (mistral-nemo 12B)** | 20/24, 0/12 | 16/22, 1/8 | 36/46, **1/20** |
+| mistral 7B avec la nouvelle consigne | 22/24, 9/12 | 18/22, 3/8 | 40/46, 12/20 |
+
+- **Le gain tient sur les jeux neufs** : 1 réponse inventée sur 20 au lieu
+  de 11. Les réponses erronées données comme des réponses (fausses ou
+  inventées) passent de 15 à 3 sur 66 questions. Le gain vient du modèle,
+  pas de la consigne : mistral 7B avec la nouvelle consigne invente autant.
+- **Le prix : des refus.** 8 questions sur 46 dont la réponse est dans les
+  documents reçoivent « Je ne trouve pas cette information » (aucune avec
+  la version précédente). Ce sont surtout des cas où il faut appliquer une
+  règle (« Je suis arrivé dans mon poste il y a quatre mois : puis-je
+  demander le télétravail ? », quand il faut six mois d'ancienneté) ou
+  relier deux mots (« voiture personnelle », « véhicule personnel »). Pour
+  un service public, un refus coûte moins qu'une réponse fausse affirmée :
+  la page affiche toujours les passages consultés, que l'agent peut lire.
+- **Plus lourd** : environ 0,7 à 0,9 s par réponse et 0,9 s pour la
+  citation (0,5 à 0,8 s, et 0,6 à 0,8 s, avec mistral 7B), et 8,3 Go de mémoire graphique
+  avec bge-m3 au lieu de 5,6. `LLM_MODEL=mistral` reste possible sur une
+  carte plus petite.
+- **La citation suit** : sur l'ensemble des jeux, la phrase qui appuie la
+  réponse est retrouvée pour 122 réponses justes sur 129.
+
+### Ce que le corpus réel a montré
+
+Version actuelle sur le contrôle du corpus réel : 16 réponses justes sur 22,
+4 refus à tort, 2 réponses fausses, 1 inventée sur 8. Les erreurs sont
+celles qu'on attendait d'une vraie base documentaire :
+
+- **Deux versions des mêmes règles** : « Mon partenaire de Pacs est décédé
+  en octobre 2026 et je suis fonctionnaire de l'État » donne 5 jours (la
+  règle de 2027) au lieu de 2. La date d'application n'est écrite qu'en
+  tête de la fiche ; une fois la fiche découpée, le passage ne dit plus
+  quand il s'applique.
+- **Un tableau mal lu** : 6 jours de congé pris hors saison donnent 1 jour
+  de fractionnement (tableau « 5, 6 ou 7 : 1 ; 8 et plus : 2 ») ; les deux
+  modèles répondent 2.
+- **Une recherche manquée** : « Les jours d'absence pour enfant malade
+  non utilisés peuvent-ils être reportés ? » ; la phrase « Aucun report
+  n'est possible d'une année sur l'autre » arrive 53e sur 1 829 passages,
+  noyée parmi ceux qui parlent du report des congés annuels.
+- **La réponse inventée** : « À partir de 2027, combien de jours d'absence
+  pour le mariage de mon fils ? » → 5 jours ; la fiche ne parle que du
+  mariage de l'agent. mistral 7B fait la même erreur.
+
+Recherche sur le corpus réel (bge-m3) : bon passage parmi les 4 premiers
+pour 32 questions sur 34 (12/12 en mise au point, 20/22 au contrôle),
+contre 117 sur 117 sur le corpus fictif.
+
+### Fil des titres en tête des passages (essai, désactivé par défaut)
+
+Idée : commencer chaque passage par le fil des titres dont il relève (« Décès
+d'un proche › Fonction publique hospitalière (FPH) »), pour qu'un passage
+coupé au milieu d'une fiche dise encore à qui il s'applique. Sur la mise au
+point, avec mistral-nemo : 88 réponses justes sur 105 au lieu de 93, 2
+inventées au lieu de 1, et sur le corpus réel, le bon passage parmi les 4
+premiers 10 fois sur 12 au lieu de 12. Il a donc été laissé de côté avant
+la mesure finale, qui le confirme : sur le contrôle du corpus réel, bon
+passage en tête 14 fois sur 22 au lieu de 19, et 14 réponses justes au
+lieu de 16. Hypothèse : le titre de la fiche, long et répété dans chacun
+de ses passages, les rend tous semblables et noie ce qui les distingue. Il
+reste disponible (`RAG_EN_TETES=1`).
 
 ### Recherche
 
-| Embeddings | Développement : en tête / parmi les 4 | Contrôle | Second contrôle | Troisième contrôle |
-|---|---|---|---|---|
-| nomic-embed-text (version précédente) | 17/34, 27/34 | 7/16, 12/16 | 10/21, 20/21 | 12/22, 21/22 |
-| **bge-m3 (retenu)** | 30/34, **34/34** | 14/16, **16/16** | 17/21, **21/21** | 20/22, **22/22** |
+| Embeddings | Développement : en tête / parmi les 4 | Contrôle | Second contrôle | Troisième contrôle | Quatrième contrôle |
+|---|---|---|---|---|---|
+| nomic-embed-text (version précédente) | 17/34, 27/34 | 7/16, 12/16 | 10/21, 20/21 | 12/22, 21/22 | non mesuré |
+| **bge-m3 (retenu)** | 30/34, **34/34** | 14/16, **16/16** | 17/21, **21/21** | 20/22, **22/22** | 20/24, **24/24** |
+
+Corpus réel, bge-m3 : 10/12 en tête et 12/12 parmi les 4 en mise au point,
+19/22 et 20/22 au contrôle.
 
 La version précédente de ce dépôt utilisait `nomic-embed-text`, entraîné
 surtout sur de l'anglais : pour 7 questions de développement sur 34, le
 passage utile n'était même pas transmis au modèle. `bge-m3`, multilingue, le
 transmet à chaque fois.
 
-### Réponses (mistral 7B)
+### Réponses avec mistral 7B (version précédente)
+
+Les tableaux qui suivent, jusqu'au contrôle des mots, portent sur la
+version précédente (mistral 7B, consigne précédente), mesurée sur le corpus
+fictif.
 
 | Embeddings, jeu | Questions avec réponse : justes | Refus à tort | Questions sans réponse : refus correct | Réponses inventées |
 |---|---|---|---|---|
@@ -234,7 +347,7 @@ plus 0,6 seconde pour la vérification par citation.
 - **bge-m3 est gardé par défaut** : manquer 11 réponses sur 71 qui sont
   dans les documents rend l'outil inutile pour l'agent.
 
-### Vérification par citation (bge-m3)
+### Vérification par citation (mistral 7B, bge-m3)
 
 | Jeu | Réponses justes appuyées | dont appui contenant la preuve | Réponses fausses ou inventées signalées |
 |---|---|---|---|
@@ -307,6 +420,8 @@ chiffres d'après ne sont plus une mesure indépendante.
   de « fausse » à « refus à tort » entre deux mesures.
 
 ### Contrôle des mots de la question (essai, désactivé par défaut)
+
+Essayé avec mistral 7B, avant le changement de modèle.
 
 La vérification par citation ne repère pas une réponse inventée, puisque la
 phrase citée existe. Un contrôle supplémentaire a été essayé pour combler ce
@@ -411,7 +526,7 @@ Prérequis : Python 3.10 ou plus récent, [Ollama](https://ollama.com).
 git clone https://github.com/LeoPeyreCosta/rag-local-souverain.git
 cd rag-local-souverain
 python -m pip install -e .
-ollama pull mistral     # modèle de langue (4,4 Go)
+ollama pull mistral-nemo   # modèle de langue (7,1 Go)
 ollama pull bge-m3      # embeddings multilingues (1,2 Go)
 rag-local verifier
 ```
@@ -430,15 +545,21 @@ rag-local demander "Combien de jours de congés pour un mariage ?"
 rag-local serveur --documents corpus/documents
 
 # Mesurer la recherche, les réponses, leur appui et le contrôle des mots
-rag-local evaluer --questions corpus/controle-3/questions.jsonl --details
+rag-local evaluer --questions corpus/controle-4/questions.jsonl --embeddings bge-m3 --details
+# Sur le corpus réel
+rag-local evaluer --embeddings bge-m3 --documents-evaluation corpus/service-public/documents   --questions corpus/service-public/questions/controle.jsonl
+# Avec mistral 7B, pour comparer
+LLM_MODEL=mistral rag-local evaluer --questions corpus/controle-4/questions.jsonl --embeddings bge-m3
 rag-local evaluer --questions corpus/controle-3/questions.jsonl --sans-appui   # sans la citation
 # Plusieurs jeux à la fois, et le contrôle seul sur les questions déplacées
 rag-local evaluer --embeddings bge-m3 --sans-reponses   --questions corpus/developpement/questions.jsonl,corpus/controle/questions.jsonl,corpus/controle-2/questions.jsonl   --deplacees corpus/developpement/deplacees.jsonl
 ```
 
-Réglages par variables d'environnement : `LLM_MODEL` (défaut `mistral`),
+Réglages par variables d'environnement : `LLM_MODEL` (défaut `mistral-nemo` ;
+`mistral` pour le modèle 7B, plus léger mais qui invente davantage),
 `EMBED_MODEL` (défaut `bge-m3`), `OLLAMA_URL`, `RAG_DOCUMENTS`, `RAG_INDEX`,
-`RAG_CONTROLE_MOTS` (`1` pour activer le contrôle des mots, en essai).
+`RAG_CONTROLE_MOTS` et `RAG_EN_TETES` (`1` pour activer le contrôle des mots
+ou le fil des titres, deux essais qui n'ont pas tenu, voir l'évaluation).
 Changer de modèle d'embeddings impose de réindexer ; le programme le signale.
 
 ## Stack
@@ -446,7 +567,7 @@ Changer de modèle d'embeddings impose de réindexer ; le programme le signale.
 | Élément | Choix | Pourquoi |
 |---|---|---|
 | Serveur de modèles | Ollama | local, simple, tourne sur la carte graphique |
-| Modèle de langue | mistral 7B (quantifié) | bon en français, tient dans 10 Go de mémoire graphique |
+| Modèle de langue | mistral-nemo 12B (quantifié) | invente beaucoup moins que mistral 7B quand la réponse n'est pas dans les documents ; tient avec bge-m3 dans 10 Go de mémoire graphique |
 | Embeddings | bge-m3 | multilingue ; voir l'évaluation |
 | Recherche | Python pur (cosinus) | quelques milliers de passages : une base vectorielle n'apporte rien |
 | API web | FastAPI, uvicorn | flux de réponse, dépôt de fichiers, peu de code |
@@ -456,17 +577,19 @@ Changer de modèle d'embeddings impose de réindexer ; le programme le signale.
 ## Quel matériel pour faire tourner ça ?
 
 **La règle :** les modèles doivent tenir dans la mémoire de la carte
-graphique. Ici, `mistral` 7B quantifié pèse environ 4,4 Go et `bge-m3`
-1,2 Go : une carte de 8 Go devrait suffire pour un utilisateur (non testé).
+graphique. Ici, `mistral-nemo` 12B quantifié pèse environ 7,1 Go et `bge-m3`
+1,2 Go : ensemble 8,3 Go, qui tiennent dans les 10 Go de la machine de test.
+Avec une carte de 8 Go, `LLM_MODEL=mistral` (7B, 4,4 Go) tient, au prix de
+plus de réponses inventées (voir l'évaluation).
 Plus de mémoire permet des modèles plus gros ou plusieurs utilisateurs
 simultanés.
 
 | Usage | Matériel type | Mémoire | Prix indicatif | Ce que ça permet |
 |---|---|---|---|---|
 | Découverte | PC existant, sans carte graphique (16 Go de RAM) | — | 0 € | Fonctionne sur le processeur, mais nettement plus lent (non mesuré ici) |
-| Poste individuel | RTX 3060 12 Go | 12 Go | carte ~300–350 € · PC complet ~900–1 200 € *(estimation)* | Modèles 7–8B à l'aise |
+| Poste individuel | RTX 3060 12 Go | 12 Go | carte ~300–350 € · PC complet ~900–1 200 € *(estimation)* | Modèles 7–12B à l'aise |
 | Poste confortable | RTX 5060 Ti 16 Go | 16 Go | carte ~450–600 € · PC complet ~1 100–1 500 € *(estimation)* | Modèles 7–14B |
-| **Machine de test** | **RTX 3080 10 Go** | 10 Go | — | **Mesuré : environ 0,5 s par question, plus 0,6 s pour la citation** (mistral 7B, réponses courtes) |
+| **Machine de test** | **RTX 3080 10 Go** | 10 Go | — | **Mesuré : environ 0,7 à 0,9 s par question, plus 0,9 s pour la citation** (mistral-nemo 12B, réponses courtes) |
 | Petite équipe | RTX 3090 24 Go d'occasion | 24 Go | carte ~800–1 200 € d'occasion, très variable | Modèles 14–32B, plusieurs utilisateurs (avec un serveur adapté comme vLLM) |
 | Alternative silencieuse | Mac mini M4 Pro 48 Go | 48 Go unifiée | ~2 900–3 200 € | Gros modèles, faible consommation (non testé ici) |
 
@@ -480,21 +603,27 @@ serveur équipé de cartes professionnelles, sur devis.
 
 ## Limites
 
-- **Le modèle peut conclure au-delà des documents** : 9 réponses inventées
-  sur 29 questions sans réponse, dont 6 sur 12 quand la question frôle un
-  fait présent (troisième contrôle). La vérification par citation en
-  signale peu : elle montre la phrase sur laquelle la réponse s'appuie, que
-  l'agent doit lire. Le contrôle des mots essayé pour les repérer ne tient
-  pas sur un jeu neuf (voir l'évaluation).
-- **Appliquer une règle à un cas reste fragile** : 4 réponses manquées sur
-  22 au troisième contrôle (délai dépassé, âge limite, jours de
-  fractionnement).
-- **Corpus d'évaluation petit et fictif** : 8 documents courts (33
-  passages) et 122 questions, écrits par l'auteur. Sur une vraie base
-  documentaire, plus grande et plus redondante, la recherche aura plus de
-  passages proches à départager.
-- **Un seul modèle de langue mesuré** (mistral 7B). Un modèle plus gros
-  extrapolerait sans doute moins, au prix du temps et de la mémoire.
+- **Des refus quand la réponse est là** : avec mistral-nemo, environ une
+  question sur six dont la réponse est dans les documents reçoit « Je ne
+  trouve pas cette information » (8 sur 46 sur les jeux neufs), surtout
+  quand il faut appliquer une règle à un cas. La page montre alors les
+  passages consultés.
+- **Des réponses encore inventées, plus rares** : 2 sur 53 questions sans
+  réponse avec mistral-nemo (22 sur 53 avec mistral 7B). La vérification
+  par citation en signale peu : elle montre la phrase sur laquelle la
+  réponse s'appuie, que l'agent doit lire. Le contrôle des mots et le fil
+  des titres essayés n'ont pas tenu (voir l'évaluation).
+- **Les dates d'application** : quand une base contient l'ancienne et la
+  nouvelle version d'une règle, le modèle peut appliquer la mauvaise ; un
+  passage découpé ne dit plus à quelle période il se rapporte.
+- **Tableaux et calculs** fragiles (jours de fractionnement, plafond
+  annuel d'une indemnité).
+- **Questions écrites par l'auteur**, sur deux corpus de taille modeste :
+  8 documents fictifs et 37 fiches réelles (1 829 passages). Une base plus
+  grande aura plus de passages proches à départager.
+- **Deux modèles de langue mesurés**, de 7 et 12 milliards de paramètres ;
+  un plus gros ferait sans doute moins d'erreurs, au prix du temps et de la
+  mémoire.
 - **Pas d'authentification ni de droits par document** : outil local pour
   un poste, pas un service partagé.
 - **PDF** : seul le texte numérique est lu ; un document scanné doit d'abord
@@ -517,8 +646,9 @@ src/rag_local/
   evaluation.py   mesure de la recherche, des réponses et de leur appui
   __main__.py     ligne de commande rag-local
 tests/            tests unitaires, API et accessibilité (sans GPU ni Ollama)
-outils/           vérification d'accessibilité dans le navigateur
-corpus/           documents fictifs, questions annotées, guide
+outils/           vérification d'accessibilité dans le navigateur, conversion
+                  des fiches de service-public.gouv.fr
+corpus/           documents fictifs, fiches réelles, questions annotées, guide
 docs/             vos documents (non versionnés)
 ACCESSIBILITE.md  ce qui a été vérifié, critère RGAA par critère, et ce qui reste
 ```
@@ -530,8 +660,10 @@ python -m pip install -e ".[dev]"
 python -m pytest --cov
 ```
 
-80 tests, sans GPU ni réseau : un faux client remplace Ollama. Ils couvrent
-l'index incrémental, la recherche, la reconnaissance du refus, la
+88 tests, sans GPU ni réseau : un faux client remplace Ollama. Ils couvrent
+l'index incrémental, le découpage (avec ou sans fil des titres), la
+conversion des fiches de service-public.gouv.fr, la recherche, la
+reconnaissance du refus, la
 recherche de la citation (recopie imparfaite, phrases non contiguës,
 citation introuvable ou illisible), le contrôle des mots (mots absents,
 expression inventée par le modèle, réponse illisible, désactivé par

@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
@@ -34,15 +34,52 @@ REFUS = "Je ne trouve pas cette information dans les documents."
 #: courte : il refusait de répondre dès que les extraits employaient d'autres
 #: mots que la question, ou qu'il fallait appliquer une règle générale à un cas
 #: (voir le README). Les exemples viennent des jeux de mise au point.
-CONSIGNE = (
+_REGLES = (
     "Tu es l'assistant documentaire d'une administration. Réponds à la QUESTION en français, en une à trois phrases, "
     "en t'appuyant uniquement sur les EXTRAITS. N'ajoute aucun numéro de référence. "
     "Les extraits emploient souvent d'autres mots que la question (« vidéosurveillance » pour « vidéoprotection ») "
     "et énoncent des règles générales : applique-les au cas de la question (les policiers municipaux relèvent de "
     "« la police municipale »). À une question fermée (« Puis-je… ? », « Est-ce… ? »), réponds par oui ou par non "
     "quand une règle des extraits tranche. "
-    f"Si aucun extrait ne traite du cas de la question, écris exactement : « {REFUS} »"
 )
+CONSIGNE = _REGLES + f"Si aucun extrait ne traite du cas de la question, écris exactement : « {REFUS} »"
+
+#: Variante « citation d'abord » (voir ``repondre_en_citant``) : les mêmes
+#: règles, mais le modèle recopie la phrase qui tranche avant de répondre.
+CONSIGNE_CITATION_AVANT = _REGLES + (
+    "Réponds en JSON. Dans « citation », recopie d'abord mot pour mot, sans le numéro ni la source, la ou les "
+    "phrases des EXTRAITS qui tranchent la question. Dans « reponse », écris ensuite ta réponse, tirée de cette "
+    "citation. Si aucun extrait ne traite du cas de la question, laisse « citation » vide et écris dans "
+    f"« reponse » exactement : « {REFUS} »"
+)
+#: L'ordre des propriétés est celui dans lequel le modèle les écrit.
+SCHEMA_CITATION_AVANT = {
+    "type": "object",
+    "properties": {"citation": {"type": "string"}, "reponse": {"type": "string"}},
+    "required": ["citation", "reponse"],
+}
+#: Variante vérifiée : entre la citation et la réponse, le modèle dit si la
+#: citation couvre le cas de la question ; « non » impose le refus (le code
+#: l'applique, quoi que le modèle écrive ensuite). L'exemple n'est tiré
+#: d'aucun jeu de questions.
+CONSIGNE_CITATION_VERIFIEE = _REGLES + (
+    "Réponds en JSON. Dans « citation », recopie d'abord mot pour mot, sans le numéro ni la source, la ou les "
+    "phrases des EXTRAITS qui tranchent la question. Dans « cas_couvert », écris « oui » si cette citation "
+    "s'applique au cas de la question : elle le nomme, ou énonce une règle générale qui l'inclut. Écris « non » si "
+    "elle ne traite que d'un cas voisin (une règle sur le décès d'un parent ne dit rien du décès d'un ami), ou si "
+    "aucun extrait ne traite du cas de la question. Dans « reponse », écris ensuite ta réponse, tirée de la "
+    f"citation ; si « cas_couvert » vaut « non », écris exactement : « {REFUS} »"
+)
+SCHEMA_CITATION_VERIFIEE = {
+    "type": "object",
+    "properties": {
+        "citation": {"type": "string"},
+        "cas_couvert": {"type": "string", "enum": ["oui", "non"]},
+        "reponse": {"type": "string"},
+    },
+    "required": ["citation", "cas_couvert", "reponse"],
+}
+_CAS_NON_COUVERT = re.compile(r'(?<!\\)"cas_couvert"\s*:\s*"non"')
 
 
 def normaliser(texte: str) -> str:
@@ -66,10 +103,10 @@ def est_un_refus(reponse: str) -> bool:
     return bool(_REFUS.search(normaliser(reponse)))
 
 
-def messages(question: str, passages: list[Passage]) -> list[dict[str, str]]:
+def messages(question: str, passages: list[Passage], consigne: str = CONSIGNE) -> list[dict[str, str]]:
     extraits = "\n\n".join(f"[{i}] (source : {p.source})\n{p.texte}" for i, p in enumerate(passages, start=1))
     return [
-        {"role": "system", "content": CONSIGNE},
+        {"role": "system", "content": consigne},
         {"role": "user", "content": f"EXTRAITS :\n{extraits}\n\nQUESTION : {question}"},
     ]
 
@@ -141,6 +178,92 @@ def repondre(recherche: Recherche, modeles: Modeles) -> Iterator[str]:
         yield REFUS
         return
     yield from modeles.repondre(messages(recherche.question, [p for _, p in recherche.passages]))
+
+
+# --------------------------------------------------------- citation d'abord
+#: La clé « reponse » du JSON, hors d'une chaîne (où ses guillemets seraient échappés).
+_CLE_REPONSE = re.compile(r'(?<!\\)"reponse"\s*:\s*"')
+
+
+def _reponse_partielle(brut: str) -> str | None:
+    """Le début de la valeur de « reponse » déjà écrit dans le JSON brut,
+    décodé ; None tant que la clé n'est pas arrivée. Un échappement pas
+    encore complet (« \\ » seul, « \\u00 ») est laissé pour la suite."""
+    cle = _CLE_REPONSE.search(brut)
+    if cle is None:
+        return None
+    valeur = brut[cle.end():]
+    i, fin = 0, len(valeur)
+    while i < len(valeur):
+        if valeur[i] == '"':
+            fin = i
+            break
+        if valeur[i] == "\\":
+            longueur = 6 if valeur[i + 1 : i + 2] == "u" else 2
+            if i + longueur > len(valeur):
+                fin = i
+                break
+            i += longueur
+            continue
+        i += 1
+    try:
+        return json.loads(f'"{valeur[:fin]}"', strict=False)
+    except ValueError:
+        return None
+
+
+class ReponseCitee:
+    """Réponse « citation d'abord », lue au fil de l'eau. Itérer donne les
+    morceaux de la réponse dès qu'ils s'écrivent (la citation, écrite avant,
+    n'est pas montrée) ; ``citation`` et ``texte`` sont complets à la fin.
+    Quand le modèle a écrit « cas_couvert » : « non » (variante vérifiée), la
+    réponse est le refus, quoi qu'il écrive ensuite."""
+
+    def __init__(self, morceaux: Iterable[str]) -> None:
+        self._morceaux = morceaux
+        self.brut = ""
+        self.citation = ""
+        self.texte = ""
+        self.cas_couvert = True
+
+    def __iter__(self) -> Iterator[str]:
+        emis = ""
+        for morceau in self._morceaux:
+            self.brut += morceau
+            if _CAS_NON_COUVERT.search(self.brut):
+                self.cas_couvert = False
+            if not self.cas_couvert:
+                continue  # le refus est donné à la fin
+            lu = _reponse_partielle(self.brut)
+            if lu is not None and len(lu) > len(emis) and lu.startswith(emis):
+                yield lu[len(emis):]
+                emis = lu
+        try:
+            donnees = json.loads(self.brut, strict=False)
+            self.citation = str(donnees.get("citation") or "").strip()
+            self.texte = str(donnees.get("reponse") or "").strip()
+        except (ValueError, AttributeError):  # réponse coupée ou illisible : ce qui a pu être lu
+            self.texte = emis.strip()
+        if not self.cas_couvert:
+            self.texte = REFUS
+        if self.texte.startswith(emis.strip()) and len(self.texte) > len(emis.strip()):
+            yield self.texte[len(emis.strip()):]
+
+
+def repondre_en_citant(recherche: Recherche, modeles: Modeles, verifier: bool = False) -> ReponseCitee:
+    """Le modèle recopie d'abord la phrase des passages qui tranche la
+    question, puis répond, dans un seul échange contraint par un schéma
+    JSON : la réponse s'écrit après la règle dont elle découle, et la
+    citation à vérifier vient du même échange (voir ``localiser``). Avec
+    ``verifier``, il dit entre les deux si la citation couvre le cas posé."""
+    if not recherche.passages:
+        return ReponseCitee([json.dumps({"citation": "", "reponse": REFUS}, ensure_ascii=False)])
+    consigne, schema = (
+        (CONSIGNE_CITATION_VERIFIEE, SCHEMA_CITATION_VERIFIEE) if verifier
+        else (CONSIGNE_CITATION_AVANT, SCHEMA_CITATION_AVANT)
+    )
+    echanges = messages(recherche.question, [p for _, p in recherche.passages], consigne)
+    return ReponseCitee(modeles.repondre(echanges, schema))
 
 
 # ------------------------------------------------------------------ appui

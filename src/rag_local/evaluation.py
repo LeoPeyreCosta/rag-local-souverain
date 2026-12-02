@@ -41,7 +41,17 @@ from pathlib import Path
 
 from .index import Index, Passage
 from .ollama import Modeles
-from .reponse import appuyer, controler, est_un_refus, mots_absents, normaliser, rechercher, repondre
+from .reponse import (
+    appuyer,
+    controler,
+    est_un_refus,
+    localiser,
+    mots_absents,
+    normaliser,
+    rechercher,
+    repondre,
+    repondre_en_citant,
+)
 
 
 def lire_questions(chemin: Path | str) -> list[dict]:
@@ -130,16 +140,26 @@ class MesureReponses:
 def mesurer_reponses(
     questions: list[dict], index: Index, modeles: Modeles, k: int = 4, appui: bool = True,
     controle: bool = True, contexte: int = 0, journal: Callable[[str], None] | None = None,
+    citation_avant: str = "non",
 ) -> MesureReponses:
     """Pose chaque question et classe la réponse. ``journal`` reçoit, au fil
     de l'eau, une ligne par question : son verdict, sa durée, la question et
-    le début de la réponse."""
+    le début de la réponse. Avec ``citation_avant`` à « oui » ou
+    « verifiee », le modèle recopie la phrase qui tranche avant de répondre,
+    dans le même échange (voir reponse.repondre_en_citant) : sa durée compte
+    dans celle de la réponse, et il n'y a pas de second échange pour l'appui."""
     mesure = MesureReponses(index.modele_embeddings)
     largeur = len(str(len(questions)))
     for numero, question in enumerate(questions, start=1):
         depart = debut_question = time.perf_counter()
         recherche = rechercher(question["question"], index, modeles, k, contexte)
-        texte = "".join(repondre(recherche, modeles)).strip()
+        if citation_avant != "non":
+            citee = repondre_en_citant(recherche, modeles, verifier=citation_avant == "verifiee")
+            for _ in citee:
+                pass
+            texte, citation_donnee = citee.texte, citee.citation
+        else:
+            texte = "".join(repondre(recherche, modeles)).strip()
         mesure.duree_s += time.perf_counter() - depart
         refus = est_un_refus(texte)
         resume = f"{question['id']} : {question['question']} → {texte}"
@@ -172,7 +192,11 @@ def mesurer_reponses(
         etat_appui = ""
         if appui and not refus:
             depart = time.perf_counter()
-            citation, trouve = appuyer(recherche, texte, modeles)
+            if citation_avant != "non":
+                citation = citation_donnee
+                trouve = localiser(citation, [p for _, p in recherche.passages])
+            else:
+                citation, trouve = appuyer(recherche, texte, modeles)
             mesure.duree_appui_s += time.perf_counter() - depart
             etat_appui = ", appuyée" if trouve else ", non appuyée"
             if trouve:

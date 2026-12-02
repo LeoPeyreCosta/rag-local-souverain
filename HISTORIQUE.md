@@ -9,12 +9,59 @@ changé depuis.
 
 | Date | Changement | Décision |
 |---|---|---|
+| 2 décembre 2026 | [Citation avant la réponse](#2-décembre-2026--citation-avant-la-réponse) | non retenu, disponible pour la mesure |
 | 2 décembre 2026 | [Contexte élargi autour des passages](#2-décembre-2026--contexte-élargi-autour-des-passages) | non retenu, disponible en option |
 | 2 décembre 2026 | [Fil des titres en tête des passages](#2-décembre-2026--fil-des-titres-en-tête-des-passages) | non retenu, disponible en option |
 | 2 décembre 2026 | [mistral-nemo 12B à la place de mistral 7B, nouvelle consigne](#2-décembre-2026--mistral-nemo-12b-à-la-place-de-mistral-7b) | retenu |
 | 28 novembre 2026 | [Contrôle des mots de la question](#28-novembre-2026--contrôle-des-mots-de-la-question) | non retenu, disponible en option |
 | 26 novembre 2026 | [Vérification par citation, mise au point](#26-novembre-2026--vérification-par-citation) | retenu |
 | 26 novembre 2026 | [bge-m3 à la place de nomic-embed-text ; réponses de mistral 7B](#26-novembre-2026--bge-m3-à-la-place-de-nomic-embed-text) | retenu |
+
+## 2 décembre 2026 : citation avant la réponse
+
+Idée : aujourd'hui, le modèle répond, puis on lui demande dans un second
+échange la phrase qui justifie sa réponse. L'inverse, dans un seul
+échange : il recopie d'abord la ou les phrases des extraits qui tranchent
+la question, puis répond. La réponse est contrainte par un schéma JSON
+(`{"citation": …, "reponse": …}`), dont Ollama respecte l'ordre : la règle
+est écrite avant la conclusion. La réponse reste lisible au fil de l'eau :
+le code extrait la valeur de « reponse » du JSON à mesure qu'il arrive.
+Une variante « vérifiée » ajoute entre les deux un champ « cas_couvert »
+(oui ou non) : la citation s'applique-t-elle au cas posé, ou seulement à un
+cas voisin ? « non » impose le refus. L'exemple donné dans la consigne (le
+décès d'un ami) ne figure dans aucun jeu de questions.
+
+Mise au point sur les 204 questions déjà vues, avec mistral-nemo, sans
+toucher au jeu de contrôle neuf du corpus réel :
+
+| Mode | Réponses justes (sur 151) | Refus à tort | Réponses fausses | Réponses inventées (sur 53) | Temps par question, vérification comprise |
+|---|---|---|---|---|---|
+| **Réponse, puis citation (version actuelle)** | 129 | 20 | 2 | **2** | 1,5 à 2 s |
+| Citation d'abord | **145** | 2 | 4 | 21 | 1,1 à 1,5 s |
+| Citation d'abord, cas vérifié | 143 | 4 | 4 | 19 | 1,3 à 1,7 s |
+
+- **Le modèle change de comportement, pas de qualité.** Quand il commence
+  par recopier une règle, il répond presque toujours : les refus à tort
+  disparaissent (20 → 2), mais les réponses inventées reviennent au niveau
+  de mistral 7B (2 → 21 sur 53). Ce sont les mêmes cas voisins : « mariage
+  de mon frère » cite « Mariage ou PACS de l'agent : cinq jours
+  ouvrables » et conclut cinq jours ; « décès d'un grand-parent » cite la
+  règle du décès d'un parent.
+- **Lui faire juger sa citation ne le rend pas prudent** : 19 réponses
+  inventées au lieu de 21. Il écrit « oui » au cas couvert, comme mistral
+  7B répondait « oui » quand on lui demandait si la phrase citée répondait
+  à la question (voir le contrôle des mots).
+- **Pas de signal simple pour combiner les deux modes.** Garder la réponse
+  prudente, et ne passer à la citation d'abord que pour les refus dont le
+  score de recherche est élevé ? Les scores des refus à tort (0,54 à 0,74)
+  et des refus justifiés (0,37 à 0,71) se mêlent : aucun seuil ne récupère
+  les bonnes réponses sans ramener autant de réponses inventées.
+- **Ce qu'on gagnerait** : un seul échange au lieu de deux, donc environ
+  0,4 s par question, et 16 réponses justes de plus. Pour un service
+  public, 19 réponses inventées de plus coûtent davantage.
+
+Non retenu. Le jeu neuf n'a pas été mesuré. Le mode reste disponible pour
+la mesure : `rag-local evaluer --citation-avant oui` (ou `verifiee`).
 
 ## 2 décembre 2026 : contexte élargi autour des passages
 

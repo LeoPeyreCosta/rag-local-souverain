@@ -33,7 +33,7 @@ class ModelesFactices:
         sacs = [set(normaliser(t).split()) for t in textes]
         return [[float(m in sac) for m in self.vocabulaire] for sac in sacs]
 
-    def repondre(self, messages):
+    def repondre(self, messages, schema=None):
         yield from self.reponse(messages)
 
     def repondre_json(self, messages, schema):

@@ -62,8 +62,11 @@ def test_reponse_lue_au_fil_de_l_eau(monkeypatch):
 
     monkeypatch.setattr(ollama.requests, "post", post)
     assert list(ClientOllama().repondre([{"role": "user", "content": "?"}])) == ["Deux ", "jours."]
-    assert envois[0]["stream"] is True
+    assert envois[0]["stream"] is True and "format" not in envois[0]
     assert envois[0]["options"] == {"temperature": 0, "num_predict": 600}
+    schema = {"type": "object"}
+    assert list(ClientOllama().repondre([], schema)) == ["Deux ", "jours."]
+    assert envois[1]["format"] == schema and envois[1]["stream"] is True  # JSON contraint, lu au fil de l'eau
 
 
 def test_reponse_contrainte_par_un_schema(monkeypatch):

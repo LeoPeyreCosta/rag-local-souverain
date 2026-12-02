@@ -152,9 +152,10 @@ def _evaluer(args: argparse.Namespace) -> None:
         if not args.sans_reponses:
             if journal:
                 journal(f"Réponses : {len(questions)} questions, modèle {client.modele_llm}, "
-                        f"contexte {args.contexte} caractères")
+                        f"contexte {args.contexte} caractères, citation avant la réponse : {args.citation_avant}")
             reponses.append(mesurer_reponses(questions, index, client, reglages.nb_passages,
-                                             not args.sans_appui, not args.sans_controle, args.contexte, journal))
+                                             not args.sans_appui, not args.sans_controle, args.contexte, journal,
+                                             args.citation_avant))
     avec = sum(1 for q in questions if q["preuve"])
     print(f"{len(questions)} questions ({avec} avec réponse dans les documents), "
           f"{len(documents)} documents, {len(index.passages)} passages\n")
@@ -224,6 +225,9 @@ def main(argv: list[str] | None = None) -> None:
                    help="passages précédés du fil des titres (défaut : RAG_EN_TETES)")
     p.add_argument("--contexte", type=int, default=Reglages().contexte,
                    help="caractères lus par le modèle autour de chaque passage (défaut : RAG_CONTEXTE)")
+    p.add_argument("--citation-avant", choices=["non", "oui", "verifiee"], default="non",
+                   help="essai : le modèle recopie la phrase qui tranche avant de répondre ; « verifiee » : il dit "
+                        "aussi si elle couvre le cas posé (voir HISTORIQUE.md)")
     p.add_argument("--deplacees", help="questions déplacées : mesurer le contrôle seul (voir corpus/README.md)")
     p.add_argument("--details", action="store_true")
     p.add_argument("--silencieux", action="store_true",

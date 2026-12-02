@@ -17,8 +17,11 @@ from rag_local.evaluation import (
 )
 from rag_local.index import Index, Passage
 from rag_local.reponse import (
+    CONSIGNE,
+    CONSIGNE_CITATION_AVANT,
     CONSIGNE_CONTROLE,
     REFUS,
+    ReponseCitee,
     appuyer,
     avertissement,
     controler,
@@ -30,6 +33,7 @@ from rag_local.reponse import (
     normaliser,
     rechercher,
     repondre,
+    repondre_en_citant,
 )
 
 
@@ -468,3 +472,55 @@ def test_le_modele_lit_la_section_autour_des_passages(tmp_path):
 def test_passage_sans_position_garde_tel_quel():
     passage = Passage("ancien.md", "Un agent a droit à 25 jours.", [1.0])
     assert elargir_passages([(0.9, passage)], Index("faux"), 1000) == [(0.9, passage)]
+
+
+# -------------------------------------------------------- citation d'abord
+def decouper_en_morceaux(texte: str, taille: int = 3) -> list[str]:
+    return [texte[i : i + taille] for i in range(0, len(texte), taille)]
+
+
+def test_reponse_lue_au_fil_du_json():
+    brut = json.dumps({"citation": 'Le « "reponse" » cité.', "reponse": 'Deux "jours"\npar semaine, été.'},
+                      ensure_ascii=True)  # guillemets, retour à la ligne et accents échappés
+    for taille in (1, 2, 3, 7, len(brut)):  # coupé partout, y compris au milieu d'un é
+        citee = ReponseCitee(decouper_en_morceaux(brut, taille))
+        morceaux = list(citee)
+        assert "".join(morceaux) == 'Deux "jours"\npar semaine, été.' == citee.texte
+        assert citee.citation == 'Le « "reponse" » cité.'
+        assert all(morceaux)
+    assert len(list(ReponseCitee(decouper_en_morceaux(brut, 1)))) > 5  # la réponse s'affiche au fil de l'eau
+
+
+def test_reponse_coupee_ou_illisible():
+    citee = ReponseCitee(['{"citation": "Deux jours.", "reponse": "Deux jo'])  # num_predict atteint
+    assert "".join(citee) == "Deux jo" and citee.texte == "Deux jo" and citee.citation == ""
+    citee = ReponseCitee(["pas du JSON"])
+    assert list(citee) == [] and citee.texte == ""
+
+
+def test_citation_avant_la_reponse(documents):
+    vus = []
+
+    def reponse(msgs):
+        vus.append(msgs)
+        return decouper_en_morceaux(json.dumps(
+            {"citation": "Un agent a droit à 25 jours de congés annuels.", "reponse": "Vous avez droit à 25 jours."},
+            ensure_ascii=False))
+
+    modeles = ModelesFactices("conges agent jours annuels teletravail semaine limite", reponse=reponse)
+    index, _ = Index.construire(lire_documents(documents), modeles)
+    recherche = rechercher("Combien de jours de congés annuels ?", index, modeles, nombre=1)
+    citee = repondre_en_citant(recherche, modeles)
+    assert "".join(citee) == "Vous avez droit à 25 jours."
+    assert localiser(citee.citation, [p for _, p in recherche.passages]) is not None
+    assert vus[0][0]["content"] == CONSIGNE_CITATION_AVANT and "Réponds en JSON" in CONSIGNE_CITATION_AVANT
+    assert CONSIGNE_CITATION_AVANT.startswith(CONSIGNE[: CONSIGNE.index("Si aucun extrait")])  # mêmes règles
+
+    vide = repondre_en_citant(rechercher("x", Index("faux"), modeles), modeles)
+    assert "".join(vide) == REFUS and vide.citation == ""
+
+    questions = [{"id": "q1", "question": "jours de congés annuels", "preuve": "25 jours de congés",
+                  "mots_cles": [["25"]]}]
+    mesure = mesurer_reponses(questions, index, modeles, k=1, controle=False, citation_avant="oui")
+    assert (mesure.justes, mesure.justes_appuyees, mesure.appuis_sur_la_preuve) == (1, 1, 1)
+    assert modeles.demandes_json == []  # pas de second échange pour l'appui

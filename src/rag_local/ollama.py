@@ -17,7 +17,7 @@ class Modeles(Protocol):
 
     def vecteurs(self, textes: list[str]) -> list[list[float]]: ...
 
-    def repondre(self, messages: list[dict[str, str]]) -> Iterator[str]: ...
+    def repondre(self, messages: list[dict[str, str]], schema: dict | None = None) -> Iterator[str]: ...
 
     def repondre_json(self, messages: list[dict[str, str]], schema: dict) -> str: ...
 
@@ -54,16 +54,21 @@ class ClientOllama:
             resultat += reponse.json()["embeddings"]
         return resultat
 
-    def repondre(self, messages: list[dict[str, str]]) -> Iterator[str]:
-        """Réponse du modèle, morceau par morceau, au fur et à mesure qu'il l'écrit."""
+    def repondre(self, messages: list[dict[str, str]], schema: dict | None = None) -> Iterator[str]:
+        """Réponse du modèle, morceau par morceau, au fur et à mesure qu'il
+        l'écrit ; avec ``schema``, un texte JSON contraint par ce schéma,
+        écrit dans l'ordre de ses propriétés."""
+        corps: dict = {
+            "model": self.modele_llm,
+            "messages": messages,
+            "stream": True,
+            "options": {"temperature": 0, "num_predict": 600},
+        }
+        if schema is not None:
+            corps["format"] = schema
         with requests.post(
             f"{self.url}/api/chat",
-            json={
-                "model": self.modele_llm,
-                "messages": messages,
-                "stream": True,
-                "options": {"temperature": 0, "num_predict": 600},
-            },
+            json=corps,
             stream=True,
             timeout=600,
         ) as reponse:

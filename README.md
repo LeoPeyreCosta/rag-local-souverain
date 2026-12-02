@@ -267,6 +267,7 @@ Le détail de chaque mesure est dans [HISTORIQUE.md](HISTORIQUE.md).
 | 02/12/2026 | mistral-nemo 12B à la place de mistral 7B, nouvelle consigne | réponses inventées 1/20 au lieu de 11/20 ; réponses justes 36/46 au lieu de 42/46 (contrôle 4 et corpus réel) | retenu |
 | 02/12/2026 | Fil des titres en tête des passages | corpus réel : bon passage en tête 14/22 au lieu de 19/22, réponses justes 14/22 au lieu de 16/22 | non retenu, en option |
 | 02/12/2026 | Contexte élargi : le modèle lit la section autour de chaque passage, ou son fil des titres | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, aucune variante ne fait mieux que le passage seul (127 à 129 réponses justes sur 151 au lieu de 129 ; 5 à 8 réponses inventées sur 53 au lieu de 2) | non retenu, en option |
+| 02/12/2026 | Citation avant la réponse, dans un seul échange | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, 145 réponses justes sur 151 au lieu de 129, mais 21 réponses inventées sur 53 au lieu de 2 ; même avec un champ « la citation couvre-t-elle le cas ? », 19 | non retenu, option de mesure |
 
 ## Accessibilité
 
@@ -469,9 +470,9 @@ python -m pip install -e ".[dev]"
 python -m pytest --cov
 ```
 
-94 tests, sans GPU ni réseau : un faux client remplace Ollama. Ils couvrent
+97 tests, sans GPU ni réseau : un faux client remplace Ollama. Ils couvrent
 l'index incrémental, le découpage (avec ou sans fil des titres), le
-contexte élargi autour des passages, le journal des mesures et du serveur, la
+contexte élargi autour des passages, la réponse « citation d'abord » lue au fil du JSON, le journal des mesures et du serveur, la
 conversion des fiches de service-public.gouv.fr, la recherche, la
 reconnaissance du refus, la
 recherche de la citation (recopie imparfaite, phrases non contiguës,

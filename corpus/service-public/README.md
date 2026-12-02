@@ -1,0 +1,70 @@
+# Corpus réel : fiches pratiques de service-public.gouv.fr
+
+37 fiches pratiques destinées aux agents publics, publiées par la Direction
+de l'information légale et administrative (DILA) sur service-public.gouv.fr,
+pour mesurer l'outil sur de vrais documents administratifs, et pas
+seulement sur le corpus fictif de la commune.
+
+## Source et licence
+
+- Jeu de données « Fiches pratiques et ressources de Service-Public.gouv.fr
+  Particuliers » (data.gouv.fr), producteur : Premier ministre, Direction de
+  l'information légale et administrative.
+- Archive : `https://lecomarquage.service-public.gouv.fr/vdd/3.5/part/zip/vosdroits-latest.zip`
+  (version du 2 décembre 2026, 24,4 Mo, XML).
+- Licence Ouverte. La date de mise à jour de chaque fiche est rappelée à la
+  fin du document converti.
+
+## Contenu
+
+| Dossier | Identifiant | Fiches |
+|---|---|---|
+| Congés dans la fonction publique | N19978 | 24 |
+| Conditions de travail dans la fonction publique | N431 | 13 |
+
+`documents/` contient les 37 fiches converties en Markdown (665 000
+caractères, 1 829 passages ; le corpus fictif en compte 33). Elles ont été
+produites par [`outils/service_public.py`](../../outils/service_public.py),
+sans retouche :
+
+```sh
+python outils/service_public.py vosdroits-latest.zip --dossiers N19978,N431 \
+  --sortie corpus/service-public/documents
+```
+
+Le convertisseur garde les titres de situation (fonction publique d'État,
+territoriale ou hospitalière ; fonctionnaire ou contractuel) et ne reprend
+ni les liens, ni les références juridiques, ni le glossaire, ni les
+adresses.
+
+## Ce qui rend ce corpus plus difficile
+
+- **La même règle, trois fois, avec des écarts.** Une fiche donne souvent
+  les règles de la fonction publique d'État, puis de la territoriale, puis
+  de l'hospitalière, presque mot pour mot. Le décès d'un partenaire de
+  Pacs donne 2 jours dans la fonction publique d'État et 3 dans
+  l'hospitalière ; un passage découpé sous le titre « Fonction publique
+  hospitalière » ne contient plus ce titre.
+- **Deux versions des mêmes règles.** La fiche F39774 décrit les
+  autorisations d'absence applicables à partir du 1er janvier 2027 ; les
+  fiches F34544 (mariage), F34545 (décès), F489 (enfant malade) restent
+  valables jusqu'au 31 décembre 2026.
+- **Des calculs.** Jours de congés au prorata, jours de fractionnement,
+  plafond annuel du forfait télétravail.
+
+## Questions
+
+Écrites à la lecture des fiches, et versées avant toute mesure sur ce
+corpus, au même format que le corpus fictif (voir
+[`../README.md`](../README.md)) :
+
+| Fichier | Rôle |
+|---|---|
+| `questions/developpement.jsonl` | 16 questions (12 avec réponse, 4 sans), pour la mise au point |
+| `questions/controle.jsonl` | 30 questions (22 avec réponse, 8 sans), mesurées une seule fois. Plusieurs précisent la fonction publique ou la date, dont dépend la réponse ; 5 demandent un calcul ou d'appliquer une règle à un cas |
+
+Une question « sans réponse » porte sur un sujet que les 37 fiches
+n'abordent pas (vérifié par recherche dans le texte) : forfait mobilités
+durables, don du sang, permis de conduire, garde alternée… Plusieurs
+frôlent un fait présent (le mariage de son fils, quand la fiche ne parle
+que de son propre mariage).

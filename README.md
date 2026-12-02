@@ -37,7 +37,7 @@ seulement.
 - **Limites** : questions écrites par l'auteur ; le modèle refuse environ
   une question sur six dont la réponse est pourtant dans les documents,
   surtout quand il faut appliquer une règle à un cas ; il confond parfois
-  les règles en vigueur et celles de l'an prochain, et lit mal un tableau
+  les règles en vigueur et celles de l'an prochain, et bute sur les calculs
   ([Limites](#limites)).
 - **Accessibilité** : page vérifiée au clavier, dans l'arbre
   d'accessibilité et critère RGAA par critère ; ni audit ni essai au lecteur
@@ -205,9 +205,13 @@ consultés, que l'agent peut lire.
   règle de 2027) au lieu de 2. La date d'application n'est écrite qu'en
   tête de la fiche ; une fois la fiche découpée, le passage ne dit plus
   quand il s'applique.
-- **Un tableau mal lu** : 6 jours de congé pris hors saison donnent 1 jour
-  de fractionnement (tableau « 5, 6 ou 7 : 1 ; 8 et plus : 2 ») ; le modèle
-  répond 2.
+- **Une question mal écrite, comptée fausse** : « J'ai pris 6 jours de
+  congés annuels en février : combien de jours de fractionnement ? »
+  attendait 1 jour, d'après le tableau de la fonction publique d'État. Mais
+  la question ne disait pas laquelle : dans la fonction publique
+  hospitalière, 6 jours en donnent 2, la réponse du modèle. L'erreur est
+  dans l'annotation ; la question précise depuis « fonctionnaire de
+  l'État », et les chiffres ci-dessus la comptent fausse.
 - **Une recherche manquée** : « Les jours d'absence pour enfant malade non
   utilisés peuvent-ils être reportés ? » ; la phrase « Aucun report n'est
   possible d'une année sur l'autre » arrive 53e sur 1 829 passages, noyée
@@ -241,6 +245,7 @@ Deux corpus, avec des questions d'agents annotées :
 | `corpus/controle-4/` | 36 (24 / 12) | avant le changement de modèle (`e557ba8`) | **mesuré une fois pour la version actuelle** |
 | `corpus/service-public/questions/developpement.jsonl` | 16 (12 / 4) | avec le corpus réel (`ed1d919`) | mise au point |
 | `corpus/service-public/questions/controle.jsonl` | 30 (22 / 8) | avant le changement de modèle (`ed1d919`) | **mesuré une fois pour la version actuelle** |
+| `corpus/service-public/questions/controle-2.jsonl` | 36 (26 / 10) | avant la correction suivante (`c9dca9d`) | **pas encore mesuré**, gardé pour la prochaine correction retenue |
 
 La règle : un jeu neuf est versé dans le dépôt avant d'écrire le changement
 qu'il mesure, puis mesuré une seule fois, code gelé. Une fois vu, il ne sert
@@ -261,6 +266,7 @@ Le détail de chaque mesure est dans [HISTORIQUE.md](HISTORIQUE.md).
 | 28/11/2026 | Contrôle des mots de la question | réponses erronées signalées 4/8 au lieu de 2/8, mais 5 réponses justes sur 13 signalées à tort (troisième contrôle) | non retenu, en option |
 | 02/12/2026 | mistral-nemo 12B à la place de mistral 7B, nouvelle consigne | réponses inventées 1/20 au lieu de 11/20 ; réponses justes 36/46 au lieu de 42/46 (contrôle 4 et corpus réel) | retenu |
 | 02/12/2026 | Fil des titres en tête des passages | corpus réel : bon passage en tête 14/22 au lieu de 19/22, réponses justes 14/22 au lieu de 16/22 | non retenu, en option |
+| 02/12/2026 | Contexte élargi : le modèle lit la section autour de chaque passage, ou son fil des titres | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, aucune variante ne fait mieux que le passage seul (127 à 129 réponses justes sur 151 au lieu de 129 ; 5 à 8 réponses inventées sur 53 au lieu de 2) | non retenu, en option |
 
 ## Accessibilité
 
@@ -334,11 +340,34 @@ rag-local evaluer --questions corpus/controle-3/questions.jsonl --sans-appui   #
 rag-local evaluer --embeddings bge-m3 --sans-reponses   --questions corpus/developpement/questions.jsonl,corpus/controle/questions.jsonl,corpus/controle-2/questions.jsonl   --deplacees corpus/developpement/deplacees.jsonl
 ```
 
+**Suivre une mesure dans la console.** Pendant `rag-local evaluer`, chaque
+question s'affiche dès qu'elle est traitée, avec son verdict, sa durée, la
+question et le début de la réponse :
+
+```text
+Index : 33 passages en 1 s
+Réponses : 21 questions, modèle mistral-nemo, contexte 0 caractères
+[ 1/21] ctl-01 : juste, appuyée (1,3 s)
+    À quelle heure suis-je attendu le premier jour ?
+    → Le premier jour, le nouvel agent est attendu à 8 h 30 par son responsable de service.
+[ 2/21] ctl-02 : juste, appuyée (1,1 s)
+    Combien la commune verse-t-elle pour la prévoyance ?
+    → La commune verse 12 euros par mois pour la prévoyance.
+```
+
+Les verdicts en majuscules (REFUS À TORT, FAUSSE, INVENTÉE) sont les
+erreurs. Ce journal va sur la sortie d'erreur : `> resultats.txt` garde les
+tableaux seuls dans un fichier, `--silencieux` le coupe. De même, le
+serveur web écrit dans sa console une ligne par question posée depuis la
+page (heure, refus ou réponse appuyée, durée, question, début de réponse).
+
 Réglages par variables d'environnement : `LLM_MODEL` (défaut `mistral-nemo` ;
 `mistral` pour le modèle 7B, plus léger mais qui invente davantage),
 `EMBED_MODEL` (défaut `bge-m3`), `OLLAMA_URL`, `RAG_DOCUMENTS`, `RAG_INDEX`,
 `RAG_CONTROLE_MOTS` et `RAG_EN_TETES` (`1` pour activer le contrôle des mots
-ou le fil des titres, deux essais qui n'ont pas tenu, voir [HISTORIQUE.md](HISTORIQUE.md)).
+ou le fil des titres), `RAG_CONTEXTE` (nombre de caractères que le modèle
+lit autour de chaque passage trouvé ; défaut `0`, le passage seul). Ce sont
+trois essais qui n'ont pas tenu, voir [HISTORIQUE.md](HISTORIQUE.md).
 Changer de modèle d'embeddings impose de réindexer ; le programme le signale.
 
 ## Stack
@@ -395,8 +424,8 @@ serveur équipé de cartes professionnelles, sur devis.
 - **Les dates d'application** : quand une base contient l'ancienne et la
   nouvelle version d'une règle, le modèle peut appliquer la mauvaise ; un
   passage découpé ne dit plus à quelle période il se rapporte.
-- **Tableaux et calculs** fragiles (jours de fractionnement, plafond
-  annuel d'une indemnité).
+- **Calculs** fragiles : face au plafond annuel d'une indemnité ou à un
+  prorata, le modèle refuse souvent plutôt que de calculer.
 - **Questions écrites par l'auteur**, sur deux corpus de taille modeste :
   8 documents fictifs et 37 fiches réelles (1 829 passages). Une base plus
   grande aura plus de passages proches à départager.
@@ -440,8 +469,9 @@ python -m pip install -e ".[dev]"
 python -m pytest --cov
 ```
 
-88 tests, sans GPU ni réseau : un faux client remplace Ollama. Ils couvrent
-l'index incrémental, le découpage (avec ou sans fil des titres), la
+94 tests, sans GPU ni réseau : un faux client remplace Ollama. Ils couvrent
+l'index incrémental, le découpage (avec ou sans fil des titres), le
+contexte élargi autour des passages, le journal des mesures et du serveur, la
 conversion des fiches de service-public.gouv.fr, la recherche, la
 reconnaissance du refus, la
 recherche de la citation (recopie imparfaite, phrases non contiguës,

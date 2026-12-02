@@ -9,11 +9,71 @@ changé depuis.
 
 | Date | Changement | Décision |
 |---|---|---|
+| 2 décembre 2026 | [Contexte élargi autour des passages](#2-décembre-2026--contexte-élargi-autour-des-passages) | non retenu, disponible en option |
 | 2 décembre 2026 | [Fil des titres en tête des passages](#2-décembre-2026--fil-des-titres-en-tête-des-passages) | non retenu, disponible en option |
 | 2 décembre 2026 | [mistral-nemo 12B à la place de mistral 7B, nouvelle consigne](#2-décembre-2026--mistral-nemo-12b-à-la-place-de-mistral-7b) | retenu |
 | 28 novembre 2026 | [Contrôle des mots de la question](#28-novembre-2026--contrôle-des-mots-de-la-question) | non retenu, disponible en option |
 | 26 novembre 2026 | [Vérification par citation, mise au point](#26-novembre-2026--vérification-par-citation) | retenu |
 | 26 novembre 2026 | [bge-m3 à la place de nomic-embed-text ; réponses de mistral 7B](#26-novembre-2026--bge-m3-à-la-place-de-nomic-embed-text) | retenu |
+
+## 2 décembre 2026 : contexte élargi autour des passages
+
+Idée : chercher avec des passages courts, plus précis, mais donner au
+modèle ce qui les entoure : la section d'où vient chaque passage (d'un
+titre au suivant), dans la limite d'un nombre de caractères, précédée du
+fil des titres dont elle relève. Sur le corpus réel, un passage de 500
+caractères sépare souvent un tableau de son en-tête, ou une règle du titre
+qui dit à qui elle s'applique (État, territoriale, hospitalière). Le fil
+des titres n'est pas vectorisé cette fois : l'essai précédent avait montré
+qu'il dégradait la recherche. Deux passages voisins d'un même document
+donnent un seul morceau, pour que le modèle ne lise pas deux fois le même
+texte.
+
+Un nouveau jeu de contrôle du corpus réel (36 questions, commit `c9dca9d`)
+a été versé avant toute mesure. Mise au point sur les 204 questions déjà
+vues (sept jeux), avec mistral-nemo, sans toucher à ce jeu :
+
+| Ce que lit le modèle | Réponses justes (sur 151) | Refus à tort | Réponses fausses | Réponses inventées (sur 53) |
+|---|---|---|---|---|
+| **Le passage seul (version actuelle)** | **129** | 20 | 2 | **2** |
+| Le passage précédé de son fil des titres | 128 | 21 | 2 | 8 |
+| La section, jusqu'à 800 caractères | 127 | 20 | 4 | 5 |
+| La section, jusqu'à 1 500 caractères | 129 | 18 | 4 | 6 |
+
+- **Ce que l'élargissement corrige** : le modèle lit le tableau entier.
+  « Ma fille de vingt ans est décédée » (tableau « enfant de moins de
+  25 ans ») et « le décès de son enfant âgé de 30 ans » trouvent leur
+  réponse, et le forfait télétravail de 100 jours est calculé (à 1 500
+  caractères).
+- **Ce qu'il défait** : avec plus de texte autour, le modèle retrouve de
+  quoi extrapoler. « Combien de jours de congé pour le mariage de mon
+  frère ? » → cinq jours ; « Le remplacement d'un badge cassé est-il
+  payant ? » → 15 euros ; « Combien de jours de congés annuels pour un
+  agent à temps partiel ? » → 25 jours. Ce sont précisément les erreurs que
+  le passage à mistral-nemo avait fait disparaître. Sur le corpus fictif,
+  dont les documents font 1 400 à 1 800 caractères, une section de 1 500
+  caractères est presque le document entier.
+- **Le fil des titres seul fait le plus inventer** (8 sur 53), y compris
+  sur le corpus fictif, sans rien élargir. Hypothèse : un titre comme
+  « Autres autorisations d'absence » laisse croire au modèle que le
+  passage couvre le cas demandé.
+- **Sur le corpus réel seul** (46 questions), les écarts sont d'une
+  question : 27 à 28 réponses justes sur 34, 0 à 1 inventée sur 12. Trop
+  peu pour conclure.
+
+Aucune variante ne faisant mieux sur la mise au point, aucune n'a été
+mesurée sur le jeu neuf : il reste disponible pour la prochaine
+correction. Le réglage reste dans le code, désactivé (`RAG_CONTEXTE`,
+nombre de caractères ; `rag-local evaluer --contexte`). L'index garde
+désormais la position de chaque passage dans son document, ce qui le
+permet ; un index d'avant est reconstruit.
+
+À la lecture de ce que voit le modèle, une erreur d'annotation est apparue
+dans le contrôle du corpus réel : la question sur les jours de
+fractionnement ne précisait pas la fonction publique, et la réponse
+« 2 jours », comptée fausse, est celle de la fonction publique
+hospitalière. La question a été précisée (voir
+[`corpus/service-public/README.md`](corpus/service-public/README.md)).
 
 ## 2 décembre 2026 : fil des titres en tête des passages
 

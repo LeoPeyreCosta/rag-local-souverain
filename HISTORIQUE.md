@@ -9,6 +9,7 @@ changé depuis.
 
 | Date | Changement | Décision |
 |---|---|---|
+| 3 décembre 2026 | [ministral-3 8B à la place de mistral-nemo](#3-décembre-2026--ministral-3-8b-à-la-place-de-mistral-nemo) | non retenu |
 | 2 décembre 2026 | [Recherche hybride et taille des passages](#2-décembre-2026--recherche-hybride-et-taille-des-passages) | non retenus |
 | 2 décembre 2026 | [Citation avant la réponse](#2-décembre-2026--citation-avant-la-réponse) | non retenu, disponible pour la mesure |
 | 2 décembre 2026 | [Contexte élargi autour des passages](#2-décembre-2026--contexte-élargi-autour-des-passages) | non retenu, disponible en option |
@@ -17,6 +18,58 @@ changé depuis.
 | 28 novembre 2026 | [Contrôle des mots de la question](#28-novembre-2026--contrôle-des-mots-de-la-question) | non retenu, disponible en option |
 | 26 novembre 2026 | [Vérification par citation, mise au point](#26-novembre-2026--vérification-par-citation) | retenu |
 | 26 novembre 2026 | [bge-m3 à la place de nomic-embed-text ; réponses de mistral 7B](#26-novembre-2026--bge-m3-à-la-place-de-nomic-embed-text) | retenu |
+
+## 3 décembre 2026 : ministral-3 8B à la place de mistral-nemo
+
+Idée : changer de modèle de langue, puisque les réglages autour du modèle
+(contexte, citation, recherche) n'ont rien gagné. Contraintes : tenir avec
+bge-m3 dans les 10 Go de la carte de test, licence libre.
+`ministral-3:8b` (Mistral, fin 2025, licence Apache 2.0) pèse 6,0 Go
+quantifié, contre 7,1 Go pour mistral-nemo ; la version 14B (9,1 Go) ne
+tiendrait pas sur la carte avec bge-m3.
+
+Mise au point sur les 204 questions déjà vues, réglages actuels, sans
+toucher au jeu de contrôle neuf du corpus réel :
+
+| Modèle, consigne | Réponses justes (sur 151) | Refus à tort | Réponses fausses | Réponses inventées (sur 53) | Temps par question, vérification comprise |
+|---|---|---|---|---|---|
+| **mistral-nemo, consigne actuelle (version actuelle)** | 129 | 20 | **2** | **2** | 1,5 à 2 s |
+| ministral-3 8B, consigne actuelle | 136 | 4 | 11 | 7 | 0,7 à 1,1 s |
+| ministral-3 8B, consigne « jamais un simple oui ou non » | **144** | 3 | 4 | 8 | 0,9 à 1,2 s |
+
+- **ministral répond plus, et se trompe plus.** Les refus à tort tombent
+  de 20 à 4, mais il donne 11 réponses fausses au lieu de 2. Son travers :
+  un « Oui. » ou un « Non. » sec, dans 11 de ses 18 erreurs, y compris à
+  « combien de jours… ? » ou « que se passe-t-il si… ? ». La consigne lui
+  demande de répondre par oui ou par non « quand une règle des extraits
+  tranche » : il garde le oui ou non et oublie la condition. Une réponse
+  comptée fausse est défendable : « Oui. » à « Les clés USB sont-elles
+  protégées ? », quand la question attend « chiffrées ».
+- **Une phrase de consigne corrige ce travers** : « …puis donne cette
+  règle. Ne réponds jamais par un simple « oui » ou « non » sans la règle
+  qui le justifie. » Les réponses fausses tombent à 4, dont une
+  défendable (« signaler sur l'intranet » quand la question attend « fiche
+  de signalement »). Cette phrase n'a pas été essayée avec mistral-nemo.
+- **Les réponses inventées restent : 8 sur 53.** Ce sont surtout des
+  « non » tirés du silence des documents : « Le poste 2300 est-il joignable
+  le samedi ? → Non, […] il est indiqué comme joignable uniquement de
+  7 h 30 à 18 h » ; « Combien de jours d'absence pour le PACS de ma fille ?
+  → Non, […] accordés qu'à l'agent concerné ».
+- **La vérification par citation en signale une partie** : 5 des 12
+  réponses fausses ou inventées s'affichent « réponse non vérifiée »,
+  contre 0 sur 4 avec mistral-nemo. Il en reste 7 qui s'affichent comme
+  vérifiées, contre 4.
+- **Plus rapide** : environ 1 s par question au lieu de 1,5 à 2, pour un
+  modèle de 8 milliards de paramètres au lieu de 12.
+
+Non retenu par défaut : 15 réponses justes de plus sur 151, mais quatre
+fois plus de réponses inventées quand la réponse n'est pas dans les
+documents (8 sur 53 au lieu de 2). C'est le même compromis que la citation
+d'abord avec mistral-nemo, mais avec beaucoup moins d'inventions (8 au lieu
+de 21). Le jeu neuf n'a pas été mesuré : il servira si l'on choisit ce
+compromis. Le modèle se mesure avec la consigne actuelle par
+`LLM_MODEL=ministral-3:8b rag-local evaluer …` ; la phrase d'essai n'est
+pas dans le code.
 
 ## 2 décembre 2026 : recherche hybride et taille des passages
 

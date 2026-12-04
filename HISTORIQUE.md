@@ -9,6 +9,7 @@ changé depuis.
 
 | Date | Changement | Décision |
 |---|---|---|
+| 4 décembre 2026 | [ministral-3 8B, détecteur de refus strict, corpus élargi, prudence](#4-décembre-2026-suite--ministral-3-8b-détecteur-de-refus-strict-corpus-élargi-prudence) | ministral-3 8B et prudence « couverture » par défaut |
 | 4 décembre 2026 | [Consigne renforcée, et départage de mistral-nemo et ministral-3 8B sur 106 questions neuves](#4-décembre-2026--consigne-renforcée-et-départage-sur-106-questions-neuves) | mistral-nemo reste par défaut ; consigne renforcée disponible |
 | 3 décembre 2026 | [ministral-3 8B à la place de mistral-nemo](#3-décembre-2026--ministral-3-8b-à-la-place-de-mistral-nemo) | non retenu |
 | 2 décembre 2026 | [Recherche hybride et taille des passages](#2-décembre-2026--recherche-hybride-et-taille-des-passages) | non retenus |
@@ -20,6 +21,176 @@ changé depuis.
 | 26 novembre 2026 | [Vérification par citation, mise au point](#26-novembre-2026--vérification-par-citation) | retenu |
 | 26 novembre 2026 | [bge-m3 à la place de nomic-embed-text ; réponses de mistral 7B](#26-novembre-2026--bge-m3-à-la-place-de-nomic-embed-text) | retenu |
 
+## 4 décembre 2026 (suite) : ministral-3 8B, détecteur de refus strict, corpus élargi, prudence
+
+Objectif fixé ce jour-là : viser zéro erreur, et d'abord zéro réponse
+inventée. Quatre changements, dans cet ordre.
+
+**Détecteur de refus strict.** Le programme reconnaissait un refus à la
+phrase imposée, mais aussi à des tournures comme « les extraits ne
+mentionnent pas ». Une réponse qui en contenait une était comptée comme un
+refus, et la page l'affichait comme tel, sans vérification ; or c'étaient
+surtout des « non » tirés du silence des documents. Désormais, seule la
+phrase imposée compte, précédée d'au plus six mots (« Désolé, je ne trouve
+pas cette information… »). Ces réponses sont comptées pour ce qu'elles
+sont, souvent des réponses inventées.
+
+**ministral-3 8B par défaut**, avec la consigne renforcée, devenue celle du
+programme. mistral-nemo reste possible avec son ancienne consigne
+([`consignes/mistral-nemo.txt`](consignes/mistral-nemo.txt)). Avec le
+détecteur strict et sans autre garde-fou, ministral fait sur les 310
+questions déjà vues 197 réponses justes sur 219, mais 12 réponses fausses
+et 17 inventées sur 91 : trop d'erreurs, d'où la prudence ci-dessous.
+ministral met des mots en gras avec le Markdown (« **deux jours** ») : la
+page les affiche en gras, la ligne de commande retire les marques.
+
+**Corpus élargi** ([`corpus/fonction-publique/`](corpus/fonction-publique/README.md)) :
+205 fiches de service-public.gouv.fr pour les agents publics, dont les 37
+du corpus réel, 10 638 passages. 353 questions écrites à la lecture des
+fiches seules, par des rédacteurs qui ne connaissaient ni le code ni les
+erreurs des modèles, puis relues par un second lecteur (62 questions
+corrigées, 7 retirées, 2 converties) : 158 de mise au point (`fp-dev`) et
+195 de contrôle (`fp-c`). Versées dans le dépôt (`c92d3ce`) avant tout
+réglage de la prudence. Sur fp-dev, le passage qui contient la réponse
+n'est parmi les 4 transmis au modèle que 62 fois sur 89 : la recherche
+reste la première limite sur une grande base.
+
+**Prudence** (`RAG_PRUDENCE`, `--prudence`). Le programme retrouvait déjà
+la phrase que le modèle cite à l'appui de sa réponse ; une réponse sans
+phrase retrouvée était seulement signalée « non vérifiée ». Trois niveaux :
+
+- `non` : comme avant ;
+- `appui` : une réponse dont la phrase d'appui n'est pas retrouvée dans les
+  passages est écartée ;
+- `couverture` : en plus, une réponse qui dit que les extraits ne parlent
+  pas du cas est écartée, et un second échange avec le modèle, le juge, lit
+  la question, la réponse, la phrase citée et les titres de la section où
+  elle se trouve, puis dit si la phrase justifie la réponse pour le cas
+  posé.
+
+Une réponse écartée n'est jamais montrée : la page et la ligne de commande
+affichent le refus, la raison, et les passages lus, à vérifier par l'agent.
+
+**Mise au point du juge, sur les jeux vus.** Les réponses et leurs phrases
+d'appui ont été recueillies une fois, puis plusieurs consignes du juge
+rejouées sur ces mêmes réponses (« erreurs » : réponses fausses ou
+inventées qui passent encore) :
+
+| Garde-fou | 310 questions vues : justes (sur 219) | erreurs, dont inventées | fp-dev : justes (sur 89) | erreurs, dont inventées |
+|---|---|---|---|---|
+| aucun | 196 | 31 | 63 | 36 |
+| appui retrouvé | 172 | 23, dont 13 | 53 | 20, dont 11 |
+| appui, et pas de réponse tirée du silence des extraits | 172 | 21, dont 11 | 53 | 20, dont 11 |
+| + juge v0 (« la phrase couvre-t-elle le cas ? ») | 144 | 13, dont 5 | 48 | 15, dont 8 |
+| + juge v1 (écrit ce qu'affirme la réponse et ce que dit la phrase) | 151 | 10, dont 4 | 46 | 12, dont 7 |
+| + juge v3 (v1 et règles de vérification) | 148 | 8, dont 2 | 41 | 10, dont 5 |
+| **+ juge v4 (v3 et titres de la section)** | **151** | **8, dont 2** | **41** | **8, dont 5** |
+
+- **v0**, une question simple, laisse passer à peu près une erreur sur
+  deux, et ses verdicts varient d'une passe à l'autre.
+- **v1** fait écrire au juge, avant son verdict, ce qu'affirme la réponse
+  et ce que dit la phrase, et pour quel cas.
+- **v3** ajoute des règles de vérification : refaire les calculs et les
+  comparaisons ; un « non » n'est justifié que si la phrase énonce
+  l'interdiction ou l'exclusion ; une invitation n'est pas une obligation ;
+  une autre fonction publique, un autre statut, une autre année que ceux de
+  la question donnent « non ».
+- **v4** donne en plus au juge les titres de la section de la phrase : sur
+  les vraies fiches, ce sont eux qui disent à quelle fonction publique ou à
+  quelle année la phrase s'applique.
+- **Non retenu : redemander une phrase** quand le modèle n'en a pas cité,
+  puis la juger. Plus de réponses justes gardées (164 au lieu de 151 sur
+  les jeux vus, 44 au lieu de 41 sur fp-dev), mais une erreur de plus sur
+  chacun.
+
+Configuration figée : juge v4 et règle du silence, consigne du programme.
+
+**Mesure de la configuration figée.** Sur les jeux vus, chaîne complète
+(les chiffres diffèrent un peu du banc d'essai : le modèle n'est pas tout à
+fait déterministe d'une passe à l'autre) :
+
+| Jeux | Prudence | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs |
+|---|---|---|---|---|---|---|---|
+| 10 jeux vus (310 questions) | non | 197/219 | 10 | 12 | 74/91 | 17 | 29 |
+| | appui | 171/219 | 39 | 9 | 80/91 | 11 | 20 |
+| | couverture, juge v0 | 144/219 | 68 | 7 | 89/91 | 2 | 9 |
+| | **couverture (figée)** | **151/219** | 64 | **4** | **90/91** | **1** | **5** |
+| fp-dev (158 questions) | non | 63/89 | 13 | 13 | 49/69 | 20 | 33 |
+| | **couverture (figée)** | **42/89** | 42 | **5** | **64/69** | **5** | **10** |
+
+**Mesure unique sur le jeu neuf fp-c** (195 questions : 113 avec réponse,
+82 sans), les deux configurations figées, code du commit `14e2b76` :
+
+| Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs | Temps par question |
+|---|---|---|---|---|---|---|---|
+| ministral-3 8B sans prudence | 79/113 | 13 | 21 | 50/82 | 32 | 53 | 1,5 s |
+| **ministral-3 8B, prudence « couverture »** | **45/113** | 66 | **2** | **80/82** | **2** | **4** | 2,8 s |
+
+La prudence a écarté 34 réponses comptées justes et 49 réponses fausses ou
+inventées ; elle a laissé afficher 49 réponses. Relues une à une, fiche à
+l'appui : 41 correctes, 3 fausses, 2 inventées et 3 discutables, soit **5
+erreurs sur 195 questions**, une réponse affichée sur dix. Sur ce jeu, le
+passage qui contient la réponse n'est parmi les 4 transmis que pour 83
+questions sur 113 (en tête 50 fois).
+
+**Ce qui reste**, sur le jeu neuf et les jeux vus après relecture :
+
+- **des réponses qui se contredisent** : une première phrase fausse, puis
+  la bonne règle (« la naissance ne donne pas droit à des jours
+  d'absence », puis les trois jours ; « pas plus de six jours même si vous
+  l'élevez seul », quand ce nombre est doublé) ; le juge s'arrête à la
+  règle citée ;
+- **des calculs et des dates** : 40 jours à 2,50 euros font « 110 euros » ;
+  16 mois de traitement ramenés à un plafond qui ne joue pas ;
+  un courrier du 2 mai, accusé de réception sous huit jours, « au plus
+  tard le 12 mai » ; une date limite lue comme une date de début ;
+- **la règle d'un autre cas** : la règle de 2027 pour un décès d'octobre
+  2026, celle de l'État pour un infirmier hospitalier, celle des emplois
+  sédentaires pour un égoutier (une demande six mois avant 67 ans, quand
+  sa limite d'âge est 62 ans), un délai de la territoriale pour un agent
+  de l'État ;
+- **une lecture approximative** : une prolongation « d'un mois » au lieu
+  de deux, un signalement « dans les 72 heures » au lieu d'immédiat ;
+- **un « non » tiré du silence ou d'une lecture partielle** : « la commune
+  ne rembourse pas l'abonnement internet », que la charte ne dit pas ;
+  « vous ne pouvez pas changer de médiateur » ; le rachat d'études faites
+  en Espagne refusé, quand la fiche l'ouvre aux études faites dans l'Union
+  européenne.
+
+**Le prix.** Sur les 10 anciens jeux vus, 46 réponses justes de moins
+(151 au lieu de 197 sur 219) et 64 refus à tort au lieu de 10 ; sur fp-dev,
+42 réponses justes au lieu de 63 sur 89. Chaque refus montre les passages
+lus, où la réponse se trouve souvent. Le juge ajoute environ 1,1 à 1,3 s
+par réponse : 1,8 à 2,8 s par question au lieu de 0,9 à 1,5 s.
+
+**Un comptage indulgent.** Les réponses sont notées par mots-clés : une
+réponse qui contient le bon chiffre dans une affirmation fausse peut être
+comptée juste. « De combien de temps la commune peut-elle prolonger sa
+réponse à une demande complexe ? » → « d'un mois supplémentaire, soit deux
+mois au total » est compté juste (le mot « deux »), alors que la fiche dit
+« prolongé de deux mois ». Les 156 réponses que la prudence a
+laissé passer sur les 10 anciens jeux vus ont donc été relues une à une,
+fiche à l'appui : 137 correctes, 10 fausses, 1 inventée et 8 discutables
+(juste sur le fond, mais une tournure qui peut tromper : « Vous ne
+toucherez pas de forfait » avant d'en donner le montant). Le comptage
+automatique ne voyait que 5 erreurs : il en manquait 6, que le juge a
+aussi laissé passer.
+
+Décision : **ministral-3 8B et la prudence « couverture » par défaut.**
+L'objectif était d'abord de ne pas inventer : la prudence divise les
+erreurs par dix sur le jeu neuf. Le prix, une réponse affichée pour une
+question sur quatre, est dit dans le README ; `RAG_PRUDENCE=appui` ou `non`
+rendent plus de réponses, avec plus d'erreurs. Le zéro n'est pas atteint :
+les erreurs restantes (la règle d'un autre cas, les calculs, les réponses
+qui se contredisent) demandent d'autres moyens, à mesurer sur un nouveau
+jeu neuf, puisque les 12 jeux sont désormais vus.
+
+Pour reproduire (jeu neuf, une fois par configuration) :
+
+```sh
+rag-local evaluer --questions corpus/fonction-publique/questions/controle.jsonl   --documents-evaluation corpus/fonction-publique/documents --embeddings bge-m3   --details --prudence couverture      # ou --prudence non
+```
+
 ## 4 décembre 2026 : consigne renforcée et départage sur 106 questions neuves
 
 Le 3 décembre, ministral-3 8B répondait juste plus souvent que
@@ -27,7 +198,8 @@ mistral-nemo, mais inventait davantage, et sur des questions déjà vues
 seulement. Deux suites : renforcer la consigne contre ses erreurs, puis
 départager les deux modèles sur des questions que personne n'avait vues.
 
-**Consigne renforcée** ([`consignes/renforcee.txt`](consignes/renforcee.txt)),
+**Consigne renforcée** (`consignes/renforcee.txt`, devenue la consigne du
+programme le même jour, voir la section suivante),
 trois ajouts à la consigne du programme :
 
 - appliquer une règle au cas posé, « mais ne les étends pas à un cas voisin
@@ -104,7 +276,8 @@ d'erreurs (15 contre 22) et invente trois fois moins quand la réponse
 manque. ministral-3 8B avec la consigne renforcée répond juste bien plus
 souvent : c'est l'autre compromis possible, à choisir en connaissance de
 cause, et après correction du détecteur de refus. Pour le mesurer :
-`LLM_MODEL=ministral-3:8b rag-local evaluer --consigne consignes/renforcee.txt …`.
+`LLM_MODEL=ministral-3:8b rag-local evaluer --consigne consignes/renforcee.txt …`
+(aujourd'hui : la consigne du programme, sans option).
 Ces trois jeux sont désormais vus.
 
 ## 3 décembre 2026 : ministral-3 8B à la place de mistral-nemo

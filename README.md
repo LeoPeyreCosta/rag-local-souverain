@@ -76,12 +76,18 @@ les [résultats](#résultats-de-la-version-actuelle)). Quand une réponse est do
 affichée : c'est elle qui rend la vérification rapide.
 
 Dans la page web, la réponse s'écrit au fil de l'eau ; la phrase qui
-l'appuie s'affiche dessous et est surlignée dans son passage, déplié
-automatiquement. Une réponse sans appui retrouvé est signalée « non
-vérifiée », un refus est affiché comme tel. La page liste aussi les
-documents, permet d'en ajouter et de mettre l'index à jour.
+l'appuie s'affiche dessous et est surlignée dans son passage. **Le texte
+que le modèle a lu pour répondre est toujours affiché en entier**, sans
+clic, sous la réponse : les 4 passages, chacun sous un titre qui nomme son
+document, pour que l'agent vérifie la réponse avant de s'en servir. Une
+réponse sans appui retrouvé est signalée « non vérifiée ». Un refus invite
+à lire les passages, car la réponse y est parfois quand même (environ une
+fois sur quatre aux jeux neufs, voir les [limites](#limites)). La page
+liste aussi les documents, permet d'en ajouter et de mettre l'index à jour.
+La commande `rag-local demander` donne de même, après chaque réponse ou
+refus, le texte entier des passages lus.
 
-![Page web : la question, la réponse, la phrase qui l'appuie, puis les passages consultés, le premier déplié avec cette phrase surlignée ; à droite, les documents et la mise à jour de l'index](captures/interface.png)
+![Page web : la question, la réponse, la phrase qui l'appuie, puis les quatre passages lus par le modèle, affichés en entier, la phrase d'appui surlignée dans le premier ; à droite, les documents et la mise à jour de l'index](captures/interface.png)
 
 ## Fonctionnement
 
@@ -111,7 +117,8 @@ documents, permet d'en ajouter et de mettre l'index à jour.
   modifiés.
 - **Les sources viennent de la recherche, pas du modèle.** Un petit modèle
   local numérote mal ses références ; le programme affiche
-  donc lui-même les passages consultés, dans l'ordre de la recherche.
+  donc lui-même les passages consultés, dans l'ordre de la recherche, et
+  en entier : exactement le texte transmis au modèle.
 - **Un refus reconnaissable.** Quand les extraits ne contiennent pas la
   réponse, la consigne impose une phrase fixe (« Je ne trouve pas cette
   information dans les documents. »), que le code reconnaît, ainsi que ses

@@ -120,8 +120,9 @@ button[aria-disabled="true"] { opacity: .6; cursor: progress; }
 
 mark { background: var(--surligne); color: var(--texte); padding: 0 .1em; }
 
-.sources { padding-left: 1.25rem; }
+.sources { list-style: none; padding-left: 0; }
 .sources li { margin-bottom: .75rem; }
+.sources h4 { margin: 0; font-size: 1rem; }
 .sources blockquote {
   margin: .25rem 0 0;
   padding: .5rem .75rem;
@@ -129,7 +130,7 @@ mark { background: var(--surligne); color: var(--texte); padding: 0 .1em; }
   border-radius: .25rem;
   white-space: pre-wrap;
 }
-.score { color: var(--texte-secondaire); font-size: .925rem; }
+.score { color: var(--texte-secondaire); font-size: .925rem; font-weight: normal; }
 
 .documents { padding-left: 1.25rem; }
 .documents .non-indexe { color: var(--texte-secondaire); }

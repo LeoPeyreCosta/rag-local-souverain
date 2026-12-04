@@ -38,6 +38,13 @@ from playwright.sync_api import FilePayload, Page, Route, sync_playwright
 from playwright.sync_api import TimeoutError as DelaiDepasse
 
 QUESTION = "Combien de jours de télétravail par semaine pour un agent à temps plein ?"
+QUESTION_SANS_REPONSE = "Quel est le salaire du maire ?"
+# Titre, texte et visibilité de chaque passage affiché sous la réponse.
+PASSAGES = """[...document.querySelectorAll('#sources li')].map(li => ({
+  titre: li.querySelector('h4')?.textContent ?? '',
+  texte: li.querySelector('blockquote')?.textContent ?? '',
+  visible: (li.querySelector('blockquote')?.offsetHeight ?? 0) > 0,
+}))"""
 # Des tirets bas : le navigateur ne peut pas couper le nom (il coupe après un tiret).
 NOM_LONG = "compte_rendu_du_comite_de_direction_elargi_du_douze_novembre_deux_mille_vingt_six_version_relue.md"
 ORDRE_ATTENDU = ["a.evitement", "textarea#question", "button#envoyer", "input#fichiers", "button", "button#indexer"]
@@ -182,13 +189,29 @@ class Audit:
         for zone in ("header", "main", "aside"):
             (self.sortie / f"arbre-{zone}.yaml").write_text(page.locator(zone).aria_snapshot(), encoding="utf-8")
 
-        noms = page.evaluate("[...document.querySelectorAll('#sources summary')].map(s => s.textContent)")
-        self.constater(len(set(noms)) == len(noms) == 4, "les 4 boutons « Lire le passage » ont des noms distincts", noms)
-        page.focus("#sources li:nth-child(2) summary")
-        page.keyboard.press("Enter")
+        passages = page.evaluate(PASSAGES)
         self.constater(
-            page.evaluate("document.querySelector('#sources li:nth-child(2) details').open"),
-            "Entrée sur « Lire le passage 2 » le déplie",
+            len(passages) == 4 and len({p["titre"] for p in passages}) == 4
+            and all(p["visible"] and p["texte"] for p in passages),
+            "les 4 passages lus par le modèle sont affichés en entier, chacun sous un titre distinct",
+            passages,
+        )
+
+        # Question sans réponse : le refus invite à lire les passages, affichés eux aussi.
+        page.fill("#question", QUESTION_SANS_REPONSE)
+        page.press("#question", "Enter")
+        self.attendre_reponse(page)
+        self.attendre(page, "document.getElementById('annonce').textContent.startsWith('Réponse :')")
+        refus = {
+            "refus": page.evaluate("document.getElementById('reponse').classList.contains('refus')"),
+            "annonce": page.evaluate("document.getElementById('annonce').textContent"),
+            "passages": page.evaluate(PASSAGES),
+        }
+        self.constater(
+            refus["refus"] and "passages qu'il a lus" in refus["annonce"]
+            and len(refus["passages"]) == 4 and all(p["visible"] and p["texte"] for p in refus["passages"]),
+            "après un refus, l'invitation à lire les passages est annoncée et les 4 passages restent affichés",
+            refus,
         )
 
         # Question vide : message sous le champ, relié, annoncé ; il disparaît à la saisie.

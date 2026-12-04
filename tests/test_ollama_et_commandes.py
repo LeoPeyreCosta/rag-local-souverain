@@ -136,6 +136,7 @@ def test_indexer_demander_verifier(commande, capsys):
     sortie = capsys.readouterr().out
     assert "Vous avez droit à 25 jours." in sortie and "[1] conges.md" in sortie
     assert "Phrase qui appuie la réponse [1] conges.md" in sortie
+    assert "Un agent a droit à 25 jours de congés annuels" in sortie.split("Passages lus par le modèle")[1]
     assert "« Un agent a droit à 25 jours de congés annuels »" in sortie
     assert "Attention" not in sortie
     commande("demander", "Combien de jours de congés pour mon frère ?")
@@ -144,7 +145,9 @@ def test_indexer_demander_verifier(commande, capsys):
     assert "Attention : le passage cité ne parle pas de « frère »" in capsys.readouterr().out
     commande("demander", "Quel est le salaire du maire ?")
     sortie = capsys.readouterr().out
-    assert REFUS in sortie and "Passages consultés" not in sortie  # pas de sources pour un refus
+    # Après un refus aussi, le texte lu par le modèle est donné en entier, pour vérifier.
+    assert REFUS in sortie and "Pas de réponse trouvée par le modèle" in sortie
+    assert "Passages lus par le modèle" in sortie and "[1] " in sortie and "Phrase qui appuie" not in sortie
     commande("verifier")
     sortie = capsys.readouterr().out
     assert "2 passages" in sortie and "bge-m3 → absent" in sortie and "mistral-nemo → OK" in sortie

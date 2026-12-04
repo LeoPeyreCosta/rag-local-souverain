@@ -107,27 +107,19 @@ function afficherSources(passages) {
   passagesAffiches = passages;
   const liste = element("sources");
   liste.replaceChildren();
+  // Chaque passage est affiché en entier, tel que le modèle l'a lu, sans clic :
+  // l'agent vérifie la réponse dessus, y compris après un refus. Un titre par
+  // passage, pour y aller directement avec un lecteur d'écran.
   for (const [i, passage] of passages.entries()) {
     const li = document.createElement("li");
-    const titre = document.createElement("p");
-    const nom = document.createElement("strong");
-    nom.textContent = passage.source;
+    const titre = document.createElement("h4");
     const score = document.createElement("span");
     score.className = "score";
     score.textContent = ` — ressemblance ${passage.score.toFixed(2).replace(".", ",")}`;
-    titre.append(nom, score);
-    const details = document.createElement("details");
-    // « Lire le passage 2 (charte.md) » : un nom distinct pour chaque bouton, la
-    // source n'étant lue que par les lecteurs d'écran (elle est affichée juste au-dessus).
-    const resume = document.createElement("summary");
-    const source = document.createElement("span");
-    source.className = "visuellement-masque";
-    source.textContent = ` (${passage.source})`;
-    resume.append(`Lire le passage ${i + 1}`, source);
+    titre.append(`Passage ${i + 1} : ${passage.source}`, score);
     const citation = document.createElement("blockquote");
     citation.textContent = passage.texte;
-    details.append(resume, citation);
-    li.append(titre, details);
+    li.append(titre, citation);
     liste.append(li);
   }
 }
@@ -146,7 +138,7 @@ function afficherAppui(evenement) {
     zone.className = "appui non-appuyee";
     zone.textContent =
       "Réponse non vérifiée : aucune phrase des passages n'a pu lui être rattachée. " +
-      "Lisez les passages avant de vous en servir.";
+      "Lisez les passages ci-dessous avant de vous en servir.";
     return;
   }
   const passage = passagesAffiches[evenement.rang - 1];
@@ -171,7 +163,7 @@ function afficherAppui(evenement) {
     zone.append(alerte);
   }
 
-  // Dans la liste des passages : surligner la phrase et déplier le passage.
+  // Dans la liste des passages : surligner la phrase.
   const li = element("sources").children[evenement.rang - 1];
   const marque = document.createElement("mark");
   marque.textContent = cite;
@@ -180,7 +172,21 @@ function afficherAppui(evenement) {
     marque,
     morceau(passage.texte, evenement.fin),
   );
-  li.querySelector("details").open = true;
+}
+
+// Un refus n'est pas vérifié : le modèle refuse parfois alors que la réponse
+// est dans les passages, et le programme prend aussi pour un refus certaines
+// réponses (« les extraits ne mentionnent pas… »). L'agent est invité à lire.
+function afficherRefus() {
+  const zone = element("appui");
+  zone.replaceChildren();
+  zone.hidden = false;
+  zone.className = "appui a-verifier";
+  const texte = document.createElement("p");
+  texte.textContent =
+    "Pas de réponse trouvée par le modèle. Les passages qu'il a lus sont ci-dessous : " +
+    "la réponse y est parfois quand même.";
+  zone.append(texte);
 }
 
 // L'appui tel qu'il sera annoncé : « Phrase qui appuie la réponse (…) : « … » »,
@@ -266,7 +272,10 @@ function traiter(evenement) {
       afficherAppui(evenement);
       break;
     case "fin": {
-      if (evenement.refus) reponse.classList.add("refus");
+      if (evenement.refus) {
+        reponse.classList.add("refus");
+        afficherRefus();
+      }
       element("duree").textContent = `Réponse en ${String(evenement.duree_s).replace(".", ",")} s.`;
       annoncer(`Réponse : ${reponse.textContent} ${texteAppui()}`.trim());
       break;

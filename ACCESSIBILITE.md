@@ -44,7 +44,7 @@ un utilisateur au clavier et contrôle :
 | Focus visible | contour d'au moins 2 px sur chaque élément atteint au clavier |
 | Lien d'évitement | visible quand il a le focus ; Entrée place le focus dans la question |
 | Annonce de la réponse | une fois écrite, avec la phrase qui l'appuie ou l'avertissement « non vérifiée » |
-| Boutons « Lire le passage » | quatre noms distincts ; Entrée déplie le passage |
+| Passages lus par le modèle | les quatre affichés en entier, sans clic, chacun sous un titre distinct ; après un refus, l'invitation à les lire est annoncée et ils restent affichés |
 | Question vide | message sous le champ, champ marqué invalide et relié au message, focus conservé ; le message disparaît à la saisie |
 | Dépôt sans fichier | même traitement |
 | Après un dépôt | le champ fichier est vidé |
@@ -68,7 +68,7 @@ python outils/audit_accessibilite.py http://127.0.0.1:8791 --axe node_modules/ax
 | Défaut | Conséquence | Correction |
 |---|---|---|
 | Serveur injoignable pendant une question | le message « Failed to fetch » s'affichait dans le panneau Documents ; la réponse restait bloquée sur « Recherche dans les documents… » ; rien n'était annoncé | message en français à la place de la réponse, annoncé |
-| Les quatre boutons s'appelaient « Lire le passage » | au lecteur d'écran, dans la liste des boutons, impossible de savoir lequel ouvre quoi | « Lire le passage 2 », suivi du nom du document pour les lecteurs d'écran |
+| Les quatre boutons s'appelaient « Lire le passage » | au lecteur d'écran, dans la liste des boutons, impossible de savoir lequel ouvre quoi | « Lire le passage 2 », suivi du nom du document pour les lecteurs d'écran ; depuis le 4 décembre, plus de boutons : les passages sont affichés en entier, chacun sous un titre |
 | Question vide | bulle du navigateur, qui disparaît au bout de quelques secondes ; une question faite d'espaces ne produisait rien du tout | message écrit sous le champ, relié au champ (`aria-describedby`), champ marqué invalide (`aria-invalid`), message annoncé |
 | Dépôt sans fichier choisi | rien ne se passait | même traitement |
 | Limite de 20 Mo et PDF scannés | non indiqués avant l'envoi | texte d'aide sous le champ, relié au champ |
@@ -89,13 +89,13 @@ défaut trouvé ; pas : déclaré conforme.
 | 3.2 Contraste du texte | chaque couleur de texte sur chaque fond, clair et sombre ; texte principal 16,9:1 (clair) et 15,6:1 (sombre) | tests unitaires | vérifié |
 | 3.3 Contraste des composants | bordures des champs 3,7:1 et 4,9:1, contour de focus 7,1:1 et 8,7:1 | tests unitaires | vérifié |
 | 6.1 Liens explicites | un seul lien, « Aller à la question » | lecture du code | vérifié |
-| 7.1 Scripts compatibles avec les technologies d'assistance | composants natifs (boutons, `details`, champ fichier) ; noms et rôles dans l'arbre d'accessibilité | script, arbre relu | vérifié dans l'arbre ; **pas essayé avec un lecteur d'écran** |
-| 7.3 Scripts utilisables au clavier | question, dépliage des passages, dépôt, index | script | vérifié |
+| 7.1 Scripts compatibles avec les technologies d'assistance | composants natifs (boutons, champ fichier) ; noms et rôles dans l'arbre d'accessibilité | script, arbre relu | vérifié dans l'arbre ; **pas essayé avec un lecteur d'écran** |
+| 7.3 Scripts utilisables au clavier | question, dépôt, index ; les passages s'affichent sans action | script | vérifié |
 | 7.4 Changement de contexte | aucun rechargement ; le focus ne bouge que sur une erreur de saisie, après l'action de l'utilisateur | lecture du code | vérifié |
 | 7.5 Messages de statut | état du serveur et message des documents en `role="status"` ; progression, réponse et erreurs dans une zone `aria-live` | script, lecture du code | vérifié dans le DOM ; **pas essayé avec un lecteur d'écran** |
 | 8.1, 8.3, 8.5, 8.6 Type de document, langue, titre | `<!doctype html>`, `lang="fr"`, titre « RAG local : interroger vos documents » | tests unitaires, axe-core | vérifié |
 | 8.2 Code valide | HTML court, écrit à la main | — | **non vérifié** (validateur du W3C non passé) |
-| 9.1 Titres | un seul `h1`, aucun niveau sauté | tests unitaires | vérifié |
+| 9.1 Titres | un seul `h1`, aucun niveau sauté ; un titre de niveau 4 par passage, sous « Passages consultés » | tests unitaires, arbre | vérifié |
 | 9.2 Structure | en-tête, contenu principal, panneau des documents (`header`, `main`, `aside`) | axe-core, arbre | vérifié |
 | 9.3 Listes | passages en liste numérotée (classés), documents en liste simple | arbre | vérifié |
 | 9.4 Citations | passages et phrase d'appui en `blockquote` | arbre | vérifié |
@@ -105,7 +105,7 @@ défaut trouvé ; pas : déclaré conforme.
 | 10.12 Espacement du texte | rien ne déborde ni n'est coupé | script | vérifié |
 | 10.13 Contenus au survol ou au focus | pas d'infobulle ; le lien d'évitement devient visible quand il reçoit lui-même le focus | lecture du code | sans objet |
 | 11.1, 11.2 Étiquettes | chaque champ a une étiquette visible, reliée, explicite | tests unitaires, arbre | vérifié |
-| 11.9 Intitulés des boutons | Envoyer, Ajouter, Mettre à jour l'index, Lire le passage 1 à 4 | arbre | vérifié |
+| 11.9 Intitulés des boutons | Envoyer, Ajouter, Mettre à jour l'index | arbre | vérifié |
 | 11.10 Contrôle de saisie | champ obligatoire signalé (« obligatoire » et `required`) ; formats et taille indiqués avant l'envoi ; erreurs écrites sous le champ et reliées | script | vérifié |
 | 11.11 Suggestions de correction | « Saisissez une question avant d'envoyer », « Choisissez au moins un fichier à ajouter » ; fichier refusé par le serveur : motif donné (format, taille) | script, lecture du code | vérifié |
 | 12.7 Lien d'évitement | présent, premier élément atteint au clavier | script | vérifié |
@@ -125,8 +125,10 @@ le Narrateur de Windows). Le parcours à suivre, environ dix minutes :
    lu.
 4. Écrire une question, Entrée : « Recherche dans les documents… » puis,
    une seule fois, la réponse et la phrase qui l'appuie.
-5. Naviguer par boutons : « Lire le passage 1 (…) » à « Lire le passage 4
-   (…) », l'état replié ou déplié est lu.
+5. Naviguer par titres de niveau 4 : « Passage 1 : (document) » à
+   « Passage 4 : (document) », puis lire chaque passage en entier. Poser
+   une question sans réponse : le refus est lu avec l'invitation à lire
+   les passages.
 6. Naviguer par titres et par régions : en-tête, « Poser une question »,
    « Réponse », « Passages consultés », « Documents ».
 7. Panneau Documents : « Ajouter » sans fichier, puis « Mettre à jour

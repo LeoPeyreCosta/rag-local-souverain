@@ -110,10 +110,12 @@ def _demander(args: argparse.Namespace) -> None:
                 print(f"Attention : {avertissement(absents)}\n")
         else:
             print("Réponse non vérifiée : aucune phrase des passages n'a pu lui être rattachée.\n")
-        print("Passages consultés (du plus au moins proche) :")
-        for rang, (score, passage) in enumerate(recherche.passages, start=1):
-            extrait = " ".join(passage.texte.split())[:80]
-            print(f"  [{rang}] {passage.source} ({score:.2f}) : {extrait}…")
+    else:
+        print("Pas de réponse trouvée par le modèle : la réponse est parfois quand même dans les passages.\n")
+    # Toujours, refus compris : le texte entier que le modèle a lu, pour vérifier la réponse.
+    print("Passages lus par le modèle (du plus au moins proche) :")
+    for rang, (score, passage) in enumerate(recherche.passages, start=1):
+        print(f"\n[{rang}] {passage.source} (ressemblance {score:.2f})\n{passage.texte.strip()}")
 
 
 def _serveur(args: argparse.Namespace) -> None:

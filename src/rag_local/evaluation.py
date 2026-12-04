@@ -45,6 +45,7 @@ from .reponse import (
     CONSIGNE,
     PRUDENCES,
     appuyer,
+    autre_cas,
     controler,
     est_un_refus,
     juger_couverture,
@@ -53,6 +54,7 @@ from .reponse import (
     mots_absents,
     normaliser,
     rechercher,
+    reprendre,
     repondre,
     repondre_en_citant,
     section_citee,
@@ -145,6 +147,7 @@ class MesureReponses:
     prudence: str = "non"
     ecartees_justes: int = 0
     ecartees_erronees: int = 0
+    reprises: int = 0  # questions ouvertes dont le « oui » ou le « non » a fait redemander la réponse
     couvertures_jugees: int = 0  # réponses appuyées passées au juge de couverture
     duree_couverture_s: float = 0.0
 
@@ -185,28 +188,39 @@ def mesurer_reponses(
             texte, citation_donnee = citee.texte, citee.citation
         else:
             texte = "".join(repondre(recherche, modeles, consigne)).strip()
+        # Avec la prudence, une question ouverte qui reçoit un « oui » ou un « non » fait redemander la réponse.
+        consigne_reponse, reprise = consigne, False
+        if prudence != "non" and citation_avant == "non":
+            premiere = texte
+            texte, consigne_reponse = reprendre(question["question"], recherche, texte, modeles, consigne)
+            reprise = consigne_reponse != consigne
+            mesure.reprises += reprise
         mesure.duree_s += time.perf_counter() - depart
         refus = est_un_refus(texte)
         resume = f"{question['id']} : {question['question']} → {texte}"
+        if reprise:
+            resume += f" (réponse redemandée ; la première : {premiere})"
         # Ce que vaut la réponse du modèle, avant toute prudence.
         juste = bool(question["preuve"]) and not refus and correspond(texte, question["mots_cles"])
 
-        citation, trouve, cite, passage, section = "", None, "", "", ""
+        citation, trouve, cite, passage, section, autre = "", None, "", "", "", ""
         if appui and not refus:
             depart = time.perf_counter()
             if citation_avant != "non":
                 citation = citation_donnee
                 trouve = localiser(citation, [p for _, p in recherche.passages])
             else:
-                citation, trouve = appuyer(recherche, texte, modeles, consigne)
+                citation, trouve = appuyer(recherche, texte, modeles, consigne_reponse)
             mesure.duree_appui_s += time.perf_counter() - depart
             if trouve:
                 lu = recherche.passages[trouve.rang - 1][1]
                 passage = lu.texte
                 cite = " ".join(passage[trouve.debut : trouve.fin].split())
                 section = section_citee(index, lu, trouve.debut)
+                if prudence != "non" and not motif_d_ecart(prudence, texte, trouve):
+                    autre = autre_cas(question["question"], section, index.textes.get(lu.source, ""))
         couverte = True
-        if prudence == "couverture" and trouve and not motif_d_ecart(prudence, texte, trouve):
+        if prudence == "couverture" and trouve and not motif_d_ecart(prudence, texte, trouve, autre=autre):
             depart = time.perf_counter()
             couverte, raison = juger_couverture(question["question"], texte, cite, modeles, section)
             mesure.couvertures_jugees += 1
@@ -215,7 +229,7 @@ def mesurer_reponses(
             # une réponse qui contient le bon chiffre au milieu d'une affirmation fausse.
             etat = ("juste" if juste else "erronée") + (", acceptée" if couverte else ", écartée")
             mesure.appuis.append(f"couverture : {etat} — {resume} | {section} | « {cite} » | juge : {raison}")
-        pourquoi = motif_d_ecart(prudence, texte, trouve, couverte)
+        pourquoi = motif_d_ecart(prudence, texte, trouve, couverte, autre)
         ecartee = bool(pourquoi)
         if ecartee:
             mesure.ecartees_justes += juste
@@ -280,7 +294,9 @@ def mesurer_reponses(
                     mesure.appuis.append(f"juste mais non appuyée — {resume} | citation : « {citation} »")
         if journal:
             duree = f"{time.perf_counter() - debut_question:.1f}".replace(".", ",")
-            journal(f"[{numero:>{largeur}}/{len(questions)}] {question['id']} : {verdict}{etat_appui} ({duree} s)\n"
+            redemandee = ", réponse redemandée" if reprise else ""
+            journal(f"[{numero:>{largeur}}/{len(questions)}] {question['id']} : {verdict}{etat_appui}{redemandee} "
+                    f"({duree} s)\n"
                     f"    {_court(question['question'])}\n    → {_court(texte)}")
     return mesure
 
@@ -349,16 +365,17 @@ def tableau_appuis(mesures: list[MesureReponses]) -> str:
 
 
 def tableau_prudence(mesures: list[MesureReponses]) -> str:
-    """Les réponses du modèle écartées par la prudence, montrées comme un refus."""
+    """Les réponses du modèle écartées par la prudence, montrées comme un refus, et celles redemandées."""
     lignes = [
         "| Embeddings | Prudence | Réponses justes écartées | Réponses fausses ou inventées écartées "
-        "| Durée du contrôle de couverture |",
-        "|---|---|---|---|---|",
+        "| Durée du contrôle de couverture | Réponses redemandées |",
+        "|---|---|---|---|---|---|",
     ]
     for m in mesures:
         jugees = m.couvertures_jugees
         duree = f"{m.duree_couverture_s / jugees:.1f} s".replace(".", ",") if jugees else "–"
-        lignes.append(f"| {m.modele} | {m.prudence} | {m.ecartees_justes} | {m.ecartees_erronees} | {duree} |")
+        lignes.append(f"| {m.modele} | {m.prudence} | {m.ecartees_justes} | {m.ecartees_erronees} | {duree} "
+                      f"| {m.reprises} |")
     return "\n".join(lignes)
 
 

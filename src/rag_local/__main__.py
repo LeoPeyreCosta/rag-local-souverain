@@ -32,15 +32,16 @@ from .evaluation import (
 from .index import Index
 from .ollama import ClientOllama, est_installe
 from .reponse import (
-    MOTIFS_LISIBLES,
     PRUDENCES,
     REFUS,
     avertissement,
     controler,
     est_un_refus,
     lire_consigne,
+    motif_lisible,
     rechercher,
     repondre,
+    reprendre,
     sans_gras,
     verifier,
 )
@@ -119,13 +120,15 @@ def _demander(args: argparse.Namespace) -> None:
         if prudence == "non":
             print(sans_gras(morceau), end="", flush=True)
     reponse = "".join(texte)
+    if prudence != "non":
+        reponse, consigne = reprendre(args.question, recherche, reponse, client, consigne)
     verification = verifier(args.question, recherche, reponse, client, index, prudence, consigne)
     if prudence != "non":
         print("\r" + " " * 42 + "\r", end="")
         print(REFUS if verification.motif else sans_gras(reponse).strip(), end="")
     print("\n")
     if verification.motif:
-        print(f"Réponse du modèle écartée : {MOTIFS_LISIBLES[verification.motif]}. "
+        print(f"Réponse du modèle écartée : {motif_lisible(verification)}. "
               "Lisez les passages ci-dessous : la réponse y est parfois quand même.\n")
     elif not est_un_refus(reponse):
         appui = verification.appui

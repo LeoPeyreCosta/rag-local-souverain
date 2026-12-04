@@ -30,14 +30,15 @@ from .documents import EXTENSIONS, lire_documents
 from .index import Index
 from .ollama import ClientOllama, Modeles
 from .reponse import (
-    MOTIFS_LISIBLES,
     PRUDENCES,
     REFUS,
     controler,
     est_un_refus,
     lire_consigne,
+    motif_lisible,
     rechercher,
     repondre,
+    reprendre,
     verifier,
 )
 
@@ -141,11 +142,13 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                     texte.append(morceau)
                     if prudence == "non":
                         yield _ligne({"type": "texte", "contenu": morceau})
-                reponse = "".join(texte)
+                reponse, consigne_reponse = "".join(texte), consigne
+                if prudence != "non":
+                    reponse, consigne_reponse = reprendre(question, recherche, reponse, modeles, consigne)
                 refus = est_un_refus(reponse)
                 if not refus:
                     yield _ligne({"type": "verification"})
-                verification = verifier(question, recherche, reponse, modeles, index, prudence, consigne)
+                verification = verifier(question, recherche, reponse, modeles, index, prudence, consigne_reponse)
                 if prudence != "non":
                     yield _ligne({"type": "texte", "contenu": REFUS if verification.motif else reponse})
                 appui = verification.appui
@@ -164,7 +167,7 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                 duree = time.perf_counter() - depart
                 yield _ligne({
                     "type": "fin", "refus": refus, "duree_s": round(duree, 1),
-                    "ecartee": MOTIFS_LISIBLES.get(verification.motif, ""),
+                    "ecartee": motif_lisible(verification),
                 })
                 etat = ("réponse écartée : " + verification.motif if verification.motif
                         else "refus" if refus else "réponse appuyée" if appui else "réponse non vérifiée")

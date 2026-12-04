@@ -20,10 +20,15 @@ from rag_local.index import Index, Passage
 from rag_local.reponse import (
     CONSIGNE_CITATION_AVANT,
     CONSIGNE_CONTROLE,
+    CONSIGNE,
     CONSIGNE_COUVERTURE,
+    PHRASE_OUVERTE,
     REFUS,
     ReponseCitee,
+    a_reprendre,
     appuyer,
+    autre_cas,
+    consigne_ouverte,
     avertissement,
     avoue_le_silence,
     controler,
@@ -34,13 +39,17 @@ from rag_local.reponse import (
     localiser,
     messages,
     motif_d_ecart,
+    motif_lisible,
     mots_absents,
     normaliser,
+    question_ouverte,
     rechercher,
     repondre,
     repondre_en_citant,
+    reprendre,
     sans_gras,
     section_citee,
+    verifier,
 )
 
 
@@ -431,6 +440,126 @@ def test_motif_d_ecart():
     assert motif_d_ecart("appui", "25 jours.", appui, couverte=False) == ""  # pas de juge avec « appui »
     assert motif_d_ecart("couverture", "25 jours.", appui, couverte=False) == "phrase qui ne couvre pas le cas"
     assert motif_d_ecart("couverture", "25 jours.", appui) == ""
+    assert motif_d_ecart("appui", "25 jours.", appui, autre="partie État") == "phrase d'un autre cas"
+    assert motif_d_ecart("non", "25 jours.", appui, autre="partie État") == ""
+
+
+def test_phrase_d_un_autre_cas():
+    # Une autre fonction publique, dans les titres de la section citée (titre de la fiche compris).
+    hopital = "Je suis infirmier titulaire dans un hôpital public : à quelle fréquence ai-je une visite ?"
+    assert autre_cas(hopital, "Suivi médical › Fonction publique d'État (FPE) › Visite périodique") == (
+        "la phrase vient d'une partie sur la fonction publique d'État, "
+        "la question porte sur la fonction publique hospitalière")
+    assert autre_cas(hopital, "Suivi médical › Fonction publique hospitalière (FPH) › Examens") == ""
+    assert autre_cas(hopital, "Préparer un concours dans la FPT › Délai") != ""
+    assert autre_cas("À quelle fréquence ai-je une visite ?", "Suivi médical › Fonction publique d'État (FPE)") == ""
+    assert autre_cas("Agent de l'État détaché dans une commune : ma visite ?", "Suivi › FPE") == ""  # deux cas
+    assert autre_cas("Le Conseil d'État a annulé ma sanction : suis-je réintégré ?", "Sanctions › FPT") == ""
+    # Un autre statut, dans les parties de la section.
+    adoption = "Je suis contractuelle et j'adopte un enfant : combien de temps dure mon congé ?"
+    assert autre_cas(adoption, "Congé d'adoption › Fonctionnaire › Durée") == (
+        "la phrase vient d'une partie sur le fonctionnaire, la question porte sur un contractuel")
+    assert autre_cas(adoption, "Congé d'adoption › Cas : Contractuel › Durée") == ""
+    assert autre_cas("Fonctionnaire titulaire, combien de jours ?", "Congé › Contractuel") != ""
+    # Une fiche qui ne vaut qu'à partir d'une date, pour une question d'avant.
+    fiche = ("# Autorisations d'absence\n\n**Attention** : Les dispositions décrites à cette page sont "
+             "applicables à partir du 1er janvier 2027.")
+    assert "1er janvier 2027" in autre_cas("Mon conjoint est décédé en octobre 2026 : combien de jours ?", "",
+                                           fiche)
+    assert autre_cas("Je me marie le 10 avril 2027 : combien de jours ?", "", fiche) == ""
+    assert autre_cas("Combien de jours pour un décès ?", "", fiche, annee=2026) != ""
+    assert autre_cas("Combien de jours pour un décès ?", "", fiche, annee=2027) == ""
+
+
+def test_reponse_ecartee_quand_la_phrase_vise_un_autre_cas():
+    texte = ("# Suivi médical\n\n## Fonction publique d'État (FPE)\n\nVisite tous les 5 ans.\n\n"
+             "## Fonction publique hospitalière (FPH)\n\nExamen tous les 2 ans.")
+    modeles = ModelesFactices("visite examen ans hopital infirmier",
+                              reponse=lambda msgs: ["Une visite tous les 5 ans."],
+                              citation=lambda msgs: "Visite tous les 5 ans.")
+    index, _ = Index.construire([("suivi.md", texte)], modeles, taille=40, chevauchement=0)
+    question = "Infirmier à l'hôpital : quand ai-je une visite ?"
+    recherche = rechercher(question, index, modeles, 4)
+    v = verifier(question, recherche, "Une visite tous les 5 ans.", modeles, index, "couverture")
+    assert v.motif == "phrase d'un autre cas" and not v.jugee  # écartée sans juge
+    assert motif_lisible(v) == ("la phrase citée par le modèle vise un autre cas que le vôtre (la phrase vient "
+                                "d'une partie sur la fonction publique d'État, la question porte sur la fonction "
+                                "publique hospitalière)")
+    sans = verifier(question, recherche, "Une visite tous les 5 ans.", modeles, index, "non")
+    assert sans.motif == "" and sans.autre == "" and motif_lisible(sans) == ""
+
+
+# ----------------------------------------------------------------- reprise
+def test_question_ouverte():
+    assert question_ouverte("Combien de jours de congé ai-je pour un mariage ?")  # « combien » avant « ai-je »
+    assert question_ouverte("Je suis contractuel : quelle est la durée de mon congé ?")
+    assert question_ouverte("Qu'est-ce que le compte épargne-temps ?")
+    assert question_ouverte("Dans quel délai dois-je prévenir mon employeur ?")
+    assert not question_ouverte("Puis-je refuser une mutation dans l'intérêt du service ?")
+    assert not question_ouverte("Est-ce que le télétravail est limité à deux jours ?")
+    assert not question_ouverte("Mon fils est malade : ai-je droit à une autorisation d'absence quand il a 17 ans ?")
+    assert not question_ouverte("Le congé est-il rémunéré ?")  # pas de mot interrogatif
+    # Seule la dernière phrase pose la question : pas le « qu' » ou le « qui » du contexte.
+    assert not question_ouverte("J'ai accepté qu'une formation dépasse mes horaires. Est-ce que ces heures sont payées ?")
+    assert not question_ouverte("Je suis malade, ce qui m'empêche de travailler ; puis-je obtenir une retraite ?")
+    assert question_ouverte("Je suis en congé depuis 18 mois. À quel pourcentage mon traitement est-il maintenu ?")
+
+
+def test_a_reprendre():
+    combien = "Combien de jours de congés annuels ai-je ?"
+    assert a_reprendre(combien, "Non, un agent a droit à 25 jours de congés annuels.")
+    assert a_reprendre(combien, "**Oui**, 25 jours.")
+    assert not a_reprendre(combien, "Un agent a droit à 25 jours de congés annuels.")
+    assert not a_reprendre(combien, "Nonobstant la règle, 25 jours.")
+    assert not a_reprendre(combien, "Non, je ne trouve pas cette information dans les documents.")  # un refus
+    assert not a_reprendre("Puis-je poser 30 jours ?", "Non, un agent a droit à 25 jours.")
+
+
+def test_consigne_ouverte():
+    ouverte = consigne_ouverte(CONSIGNE)
+    assert ouverte.index(PHRASE_OUVERTE) < ouverte.index("Le silence des extraits") < ouverte.index(REFUS)
+    assert ouverte.replace(PHRASE_OUVERTE, "") == CONSIGNE
+    courte = f"Réponds en une phrase. Si aucun extrait ne traite du cas, écris « {REFUS} »"
+    assert consigne_ouverte(courte).startswith("Réponds en une phrase. " + PHRASE_OUVERTE + "Si aucun extrait")
+    assert consigne_ouverte("Réponds en une phrase.") == "Réponds en une phrase. " + PHRASE_OUVERTE.rstrip()
+
+
+def _repond_non_sauf_consigne_ouverte(msgs):
+    if PHRASE_OUVERTE in msgs[0]["content"]:
+        return ["Un agent a droit à 25 jours de congés annuels."]
+    return ["Non, ", "un agent a droit à 25 jours."]
+
+
+def test_reponse_redemandee(documents):
+    modeles = ModelesFactices("conges agent jours annuels", reponse=_repond_non_sauf_consigne_ouverte,
+                              citation=lambda msgs: "Un agent a droit à 25 jours de congés annuels.")
+    index, _ = Index.construire(lire_documents(documents), modeles)
+    question = "Combien de jours de congés annuels a un agent ?"
+    recherche = rechercher(question, index, modeles, 1)
+    premiere = "".join(repondre(recherche, modeles))
+    reponse, consigne = reprendre(question, recherche, premiere, modeles)
+    assert reponse == "Un agent a droit à 25 jours de congés annuels." and consigne == consigne_ouverte(CONSIGNE)
+    # La phrase d'appui est demandée dans la suite de l'échange qui a produit la réponse.
+    appuyer(recherche, reponse, modeles, consigne)
+    assert PHRASE_OUVERTE in modeles.demandes_json[-1][0]["content"]
+    fermee = "Un agent a-t-il droit à 30 jours de congés annuels ?"
+    assert reprendre(fermee, recherche, premiere, modeles) == (premiere, CONSIGNE)
+
+
+def test_evaluation_compte_les_reponses_redemandees(documents):
+    questions = [{"id": "q1", "question": "Combien de jours de congés annuels a un agent ?",
+                  "preuve": "25 jours de congés", "mots_cles": [["25"]]}]
+    modeles = ModelesFactices("conges agent jours annuels", reponse=_repond_non_sauf_consigne_ouverte,
+                              citation=lambda msgs: "Un agent a droit à 25 jours de congés annuels.")
+    index, _ = Index.construire(lire_documents(documents), modeles)
+    sans = mesurer_reponses(questions, index, modeles, k=1, controle=False)
+    assert sans.reprises == 0 and sans.justes == 1  # sans prudence, la réponse part telle quelle
+    lignes: list[str] = []
+    appui = mesurer_reponses(questions, index, modeles, k=1, controle=False, journal=lignes.append, prudence="appui")
+    assert (appui.reprises, appui.justes, appui.ecartees_justes) == (1, 1, 0)
+    assert "q1 : juste, appuyée, réponse redemandée" in lignes[0]
+    assert "→ Un agent a droit à 25 jours de congés annuels." in lignes[0]
+    assert tableau_prudence([appui]).endswith("| faux | appui | 0 | 0 | – | 1 |")
 
 
 def test_controle_mesure_seul(documents, modeles):

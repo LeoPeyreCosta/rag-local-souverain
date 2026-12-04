@@ -22,6 +22,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
+from datetime import date
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -217,6 +218,78 @@ def repondre(recherche: Recherche, modeles: Modeles, consigne: str = CONSIGNE) -
         yield REFUS
         return
     yield from modeles.repondre(messages(recherche.question, [p for _, p in recherche.passages], consigne))
+
+
+# ----------------------------------------------------------------- reprise
+# À « Combien de jours… ? », ministral-3 répond parfois « Non, … » : le
+# « oui » ou le « non » d'une question fermée, plaqué sur une question
+# ouverte, précède souvent une règle hors de propos ou une réponse qui se
+# contredit. Avec la prudence, la réponse n'est pas montrée avant d'être
+# vérifiée : dans ce cas-là seulement, elle est redemandée avec une consigne
+# qui l'interdit. L'écarter d'office coûtait trop de réponses justes (voir
+# HISTORIQUE.md) ; la consigne étendue à toutes les questions faisait
+# refuser moins et inventer plus.
+
+#: Ajouté à la consigne pour la réponse redemandée, avant la règle du silence.
+PHRASE_OUVERTE = (
+    "À une autre question (« Combien… ? », « Quand… ? », « Quel… ? », « Que faire… ? »), ne commence ni par "
+    "« oui » ni par « non » : donne directement la réponse. Si tu fais un calcul, écris-le en entier "
+    "(« 30 × 3 € = 90 € », « 3 mars + 15 jours = 18 mars »). "
+)
+#: Une question fermée : verbe et sujet inversés (« Puis-je… ? », « A-t-elle… ? ») ou « est-ce ».
+_FERMEE = re.compile(
+    r"\b(puis|peux|dois|ai|suis|vais|serai|aurai|pourrai|devrai|faut|existe|peut|doit|est|sont|a|ont|faudra|pourra|"
+    r"devra|sera|aura|percevrai|garde|conserve)(-t)?-(je|il|elle|on|ils|elles)\b|\best-ce\b"
+)
+_OUVERTE = re.compile(
+    r"\b(combien|quel|quelle|quels|quelles|quand|comment|pourquoi|lequel|laquelle|lesquels|lesquelles|ou|qui|que|"
+    r"qu'|quoi)\b"
+)
+_OUI_NON = re.compile(r"\W*(oui|non)\b")
+
+
+def _sans_accents(texte: str) -> str:
+    texte = unicodedata.normalize("NFD", texte.casefold().replace("’", "'"))
+    return "".join(c for c in texte if unicodedata.category(c) != "Mn")
+
+
+def question_ouverte(question: str) -> bool:
+    """Vrai si la question n'appelle pas un oui ou un non : un mot interrogatif
+    (« combien », « quel », « quand »…) vient avant toute inversion
+    (« puis-je »). Seule compte la dernière phrase ou proposition, après « . »,
+    « ; » ou « : » : celle qui pose la question (« Je suis contractuel :
+    combien de jours… ? »), pas le « qui » ou le « que » du contexte."""
+    phrases = [p for p in re.split(r"\s*[.;:!?]\s+", _sans_accents(question).strip()) if p.strip()]
+    q = phrases[-1] if phrases else ""
+    ouverte, fermee = _OUVERTE.search(q), _FERMEE.search(q)
+    return ouverte is not None and (fermee is None or ouverte.start() < fermee.start())
+
+
+def a_reprendre(question: str, reponse: str) -> bool:
+    """Vrai si une question ouverte reçoit une réponse qui commence par « oui » ou « non »."""
+    return not est_un_refus(reponse) and question_ouverte(question) and bool(_OUI_NON.match(_sans_accents(reponse)))
+
+
+def consigne_ouverte(consigne: str) -> str:
+    """La consigne, avec ``PHRASE_OUVERTE`` avant la règle du silence, ou à défaut avant la phrase de refus."""
+    for repere in ("Le silence des extraits", "Si aucun extrait"):
+        if repere in consigne:
+            debut = consigne.index(repere)
+            return consigne[:debut] + PHRASE_OUVERTE + consigne[debut:]
+    return consigne.rstrip() + " " + PHRASE_OUVERTE.rstrip()
+
+
+def reprendre(
+    question: str, recherche: Recherche, reponse: str, modeles: Modeles, consigne: str = CONSIGNE
+) -> tuple[str, str]:
+    """(réponse, consigne de cette réponse) : la réponse redemandée avec
+    ``consigne_ouverte`` si ``a_reprendre``, sinon celle reçue. La phrase
+    d'appui est ensuite demandée avec la consigne renvoyée, comme la suite de
+    l'échange qui a produit la réponse."""
+    if not a_reprendre(question, reponse):
+        return reponse, consigne
+    autre = consigne_ouverte(consigne)
+    return "".join(repondre(recherche, modeles, autre)).strip(), autre
 
 
 # --------------------------------------------------------- citation d'abord
@@ -520,6 +593,65 @@ def section_citee(index: Index, passage: Passage, decalage: int = 0) -> str:
     return " › ".join(fil_des_titres(texte, position))
 
 
+# ---------------------------------------------------------------- autre cas
+# Les fiches donnent souvent une règle par fonction publique ou par statut,
+# sous des titres qui le disent (« Fonction publique d'État (FPE) »,
+# « Contractuel »), et l'une d'elles annonce en tête qu'elle ne vaut qu'à
+# partir de 2027. Le juge laissait passer une phrase tirée de la partie d'un
+# autre cas : pour un infirmier hospitalier, la visite tous les 5 ans de la
+# partie État. Le code compare donc lui-même les mots de la question aux
+# titres de la section citée, sans demander l'avis du modèle.
+
+#: Mots d'une question (normalisée) qui désignent une fonction publique.
+_FP_QUESTION = {
+    "FPE": re.compile(r"\b(fonction publique d etat|fonction publique de l etat|fpe|ministere|ministeriel|"
+                      r"prefecture|rectorat)\b|(?<!conseil )(?<!coup )(?<!chef )\b(de l etat|d etat)\b"),
+    "FPT": re.compile(r"\b(territorial|territoriale|territoriaux|territoriales|fpt|commune|communes|mairie|"
+                      r"collectivite|collectivites|conseil departemental|conseil regional|intercommunal\w*|"
+                      r"centre de gestion)\b"),
+    "FPH": re.compile(r"\b(hospitalier|hospitaliere|hospitaliers|hospitalieres|fph|hopital|hopitaux|chu|"
+                      r"centre hospitalier)\b"),
+}
+#: Titres de section (normalisés) qui désignent une fonction publique.
+_FP_SECTION = {
+    "FPE": re.compile(r"\b(fonction publique d etat|fpe)\b"),
+    "FPT": re.compile(r"\b(fonction publique territoriale|fpt)\b"),
+    "FPH": re.compile(r"\b(fonction publique hospitaliere|fph)\b"),
+}
+_NOM_FP = {"FPE": "la fonction publique d'État", "FPT": "la fonction publique territoriale",
+           "FPH": "la fonction publique hospitalière"}
+_STATUTS = {"fonctionnaire": re.compile(r"\b(fonctionnaire|titulaire)"), "contractuel": re.compile(r"\bcontractuel")}
+#: L'avertissement d'une fiche qui ne vaut qu'à partir d'une date.
+_A_PARTIR_DE = re.compile(r"applicables? a partir du 1er janvier (\d{4})")
+
+
+def autre_cas(question: str, section: str, fiche: str = "", annee: int | None = None) -> str:
+    """Pourquoi la phrase citée vise un autre cas que la question (vide si rien
+    ne le montre) : sa ``section`` (titre de la fiche › parties) nomme une autre
+    fonction publique ou un autre statut que la question, ou sa ``fiche`` ne
+    s'applique qu'à partir d'une année que la question n'atteint pas (l'année
+    en cours, ``annee``, si elle n'en nomme aucune). Une question qui ne nomme
+    ni fonction publique ni statut n'est pas comparée sur ce point."""
+    q, titres = normaliser(question), [normaliser(t) for t in section.split(" › ") if t.strip()]
+    demandees = {fp for fp, motif in _FP_QUESTION.items() if motif.search(q)}
+    citees = {fp for fp, motif in _FP_SECTION.items() if any(motif.search(t) for t in titres)}
+    if len(demandees) == 1 and citees and not demandees & citees:
+        (demandee,) = demandees
+        return (f"la phrase vient d'une partie sur {' et '.join(_NOM_FP[fp] for fp in sorted(citees))}, "
+                f"la question porte sur {_NOM_FP[demandee]}")
+    statuts = {s for s, motif in _STATUTS.items() if motif.search(q)}
+    parties = {s for s, motif in _STATUTS.items() for t in titres[1:] if motif.match(t.removeprefix("cas "))}
+    if len(statuts) == 1 and len(parties) == 1 and statuts != parties:
+        return f"la phrase vient d'une partie sur le {parties.pop()}, la question porte sur un {statuts.pop()}"
+    debut = _A_PARTIR_DE.search(normaliser(fiche[:1500]))
+    if debut:
+        annees = [int(a) for a in re.findall(r"\b(20\d\d)\b", question)] or [annee or date.today().year]
+        if max(annees) < int(debut.group(1)):
+            return (f"la phrase vient d'une fiche qui ne s'applique qu'à partir du 1er janvier {debut.group(1)}, "
+                    f"la question porte sur {max(annees)}")
+    return ""
+
+
 def juger_couverture(
     question: str, reponse: str, phrase: str, modeles: Modeles, section: str = ""
 ) -> tuple[bool, str]:
@@ -546,8 +678,11 @@ def couvre(question: str, reponse: str, phrase: str, modeles: Modeles, section: 
     return juger_couverture(question, reponse, phrase, modeles, section)[0]
 
 
-def motif_d_ecart(prudence: str, reponse: str, appui: Appui | None, couverte: bool = True) -> str:
+def motif_d_ecart(
+    prudence: str, reponse: str, appui: Appui | None, couverte: bool = True, autre: str = ""
+) -> str:
     """Pourquoi la prudence écarte une réponse (vide si elle est donnée).
+    ``autre`` : pourquoi la phrase citée vise un autre cas (voir ``autre_cas``) ;
     ``couverte`` : verdict du juge, avec la prudence « couverture »."""
     if prudence == "non" or est_un_refus(reponse):
         return ""
@@ -555,6 +690,8 @@ def motif_d_ecart(prudence: str, reponse: str, appui: Appui | None, couverte: bo
         return "la réponse dit que les extraits n'en parlent pas"
     if appui is None:
         return "sans appui"
+    if autre:
+        return "phrase d'un autre cas"
     if prudence == "couverture" and not couverte:
         return "phrase qui ne couvre pas le cas"
     return ""
@@ -568,6 +705,7 @@ class Verification:
     appui: Appui | None = None  # où elle a été retrouvée
     cite: str = ""  # le morceau de passage retrouvé
     section: str = ""  # les titres dont il relève
+    autre: str = ""  # pourquoi la phrase vise un autre cas que la question (voir ``autre_cas``)
     jugee: bool = False
     couverte: bool = True
     lu: str = ""  # ce que le juge a compris de la réponse et de la phrase
@@ -578,8 +716,9 @@ def verifier(
     question: str, recherche: Recherche, reponse: str, modeles: Modeles, index: Index, prudence: str = "non",
     consigne: str = CONSIGNE,
 ) -> Verification:
-    """Appui, puis, selon la prudence, juge de couverture et décision de donner
-    ou d'écarter la réponse (voir ``motif_d_ecart``). Un refus n'est pas vérifié."""
+    """Appui, puis, selon la prudence, cas de la phrase citée, juge de
+    couverture et décision de donner ou d'écarter la réponse (voir
+    ``motif_d_ecart``). Un refus n'est pas vérifié."""
     if prudence not in PRUDENCES:
         raise ValueError(f"prudence : {prudence!r}, attendu {', '.join(PRUDENCES)}")
     v = Verification()
@@ -590,10 +729,12 @@ def verifier(
         passage = recherche.passages[v.appui.rang - 1][1]
         v.cite = " ".join(passage.texte[v.appui.debut : v.appui.fin].split())
         v.section = section_citee(index, passage, v.appui.debut)
-        if prudence == "couverture" and not motif_d_ecart(prudence, reponse, v.appui):
+        if prudence != "non" and not motif_d_ecart(prudence, reponse, v.appui):
+            v.autre = autre_cas(question, v.section, index.textes.get(passage.source, ""))
+        if prudence == "couverture" and not motif_d_ecart(prudence, reponse, v.appui, autre=v.autre):
             v.jugee = True
             v.couverte, v.lu = juger_couverture(question, reponse, v.cite, modeles, v.section)
-    v.motif = motif_d_ecart(prudence, reponse, v.appui, v.couverte)
+    v.motif = motif_d_ecart(prudence, reponse, v.appui, v.couverte, v.autre)
     return v
 
 
@@ -602,9 +743,19 @@ MOTIFS_LISIBLES = {
     "la réponse dit que les extraits n'en parlent pas":
         "le modèle a répondu en s'appuyant sur ce que les passages ne disent pas",
     "sans appui": "aucune phrase des passages n'a pu être rattachée à la réponse du modèle",
+    "phrase d'un autre cas": "la phrase citée par le modèle vise un autre cas que le vôtre",
     "phrase qui ne couvre pas le cas":
         "la phrase citée par le modèle ne dit pas, pour votre cas, ce qu'affirmait sa réponse",
 }
+
+
+def motif_lisible(verification: Verification) -> str:
+    """Pourquoi la réponse a été écartée, dit à l'agent ; avec le cas visé par
+    la phrase citée quand c'est la raison. Vide si la réponse est donnée."""
+    texte = MOTIFS_LISIBLES.get(verification.motif, "")
+    if verification.motif == "phrase d'un autre cas" and verification.autre:
+        texte += f" ({verification.autre})"
+    return texte
 
 
 # ---------------------------------------------------------------- contrôle

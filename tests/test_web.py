@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from rag_local import web
 from rag_local.config import Reglages
-from rag_local.reponse import REFUS
+from rag_local.reponse import PHRASE_OUVERTE, REFUS
 from rag_local.web import creer_application, nom_de_fichier_sur
 
 
@@ -109,6 +109,27 @@ def test_prudence_la_reponse_n_est_envoyee_qu_une_fois_verifiee(tmp_path, docume
     assert [e["type"] for e in flux] == ["sources", "verification", "texte", "fin"]
     assert flux[2]["contenu"] == REFUS and "25 jours." not in json.dumps(flux[1:], ensure_ascii=False)
     assert flux[-1]["refus"] is True and flux[-1]["ecartee"].startswith("la phrase citée par le modèle")
+
+
+def test_prudence_reponse_redemandee_a_une_question_ouverte(tmp_path, documents):
+    reglages = Reglages()
+    reglages.dossier_documents = documents
+    reglages.fichier_index = tmp_path / "index.json"
+    reglages.prudence = "appui"
+    modeles = ModelesFactices(
+        "conges agent jours annuels teletravail semaine limite",
+        reponse=lambda msgs: (["Un agent a droit à 25 jours."] if PHRASE_OUVERTE in msgs[0]["content"]
+                              else ["Non, ", "vous avez droit à 25 jours."]),
+        citation=lambda msgs: "Un agent a droit à 25 jours de congés annuels.",
+    )
+    client = TestClient(creer_application(reglages, modeles))
+    client.post("/api/indexer")
+    flux = evenements(client.post("/api/question", json={"question": "Combien de jours de congés ?"}))
+    assert [e["type"] for e in flux] == ["sources", "verification", "texte", "appui", "fin"]
+    # La première réponse (« Non, … » à « Combien… ? ») ne part jamais vers la page.
+    assert flux[2]["contenu"] == "Un agent a droit à 25 jours." and "Non," not in json.dumps(flux)
+    # La phrase d'appui est demandée dans la suite de l'échange qui a produit la réponse retenue.
+    assert PHRASE_OUVERTE in modeles.demandes_json[-1][0]["content"]
 
 
 def test_controle_des_mots_desactive_par_defaut(tmp_path, documents):

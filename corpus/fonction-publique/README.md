@@ -153,3 +153,9 @@ calculs refaits par le relecteur) :
 - Trois questions sans réponse restent limites, signalées par les
   relecteurs : la réponse ne se tirerait que du silence des fiches ou en
   combinant deux fiches.
+- La relecture des réponses mesurées (voir HISTORIQUE.md) a trouvé des
+  mots-clés trop indulgents pour trois questions (`fp-c2-012`, `021`,
+  `187` : une réponse qui contient le bon mot dans une affirmation
+  fausse) et trop sévères pour une (`fp-c2-156` : « les 2 premières
+  années » n'est pas reconnu). Ils sont laissés tels quels, pour que la
+  mesure reste reproductible ; les chiffres relus sont donnés à côté.

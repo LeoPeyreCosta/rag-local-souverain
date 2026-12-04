@@ -9,6 +9,7 @@ changé depuis.
 
 | Date | Changement | Décision |
 |---|---|---|
+| 4 décembre 2026 | [Phrase d'un autre cas, réponse redemandée, second jeu de contrôle](#4-décembre-2026-fin--phrase-dun-autre-cas-réponse-redemandée-second-jeu-de-contrôle) | garde-fou « autre cas » retenu ; réponse redemandée non retenue |
 | 4 décembre 2026 | [ministral-3 8B, détecteur de refus strict, corpus élargi, prudence](#4-décembre-2026-suite--ministral-3-8b-détecteur-de-refus-strict-corpus-élargi-prudence) | ministral-3 8B et prudence « couverture » par défaut |
 | 4 décembre 2026 | [Consigne renforcée, et départage de mistral-nemo et ministral-3 8B sur 106 questions neuves](#4-décembre-2026--consigne-renforcée-et-départage-sur-106-questions-neuves) | mistral-nemo reste par défaut ; consigne renforcée disponible |
 | 3 décembre 2026 | [ministral-3 8B à la place de mistral-nemo](#3-décembre-2026--ministral-3-8b-à-la-place-de-mistral-nemo) | non retenu |
@@ -20,6 +21,159 @@ changé depuis.
 | 28 novembre 2026 | [Contrôle des mots de la question](#28-novembre-2026--contrôle-des-mots-de-la-question) | non retenu, disponible en option |
 | 26 novembre 2026 | [Vérification par citation, mise au point](#26-novembre-2026--vérification-par-citation) | retenu |
 | 26 novembre 2026 | [bge-m3 à la place de nomic-embed-text ; réponses de mistral 7B](#26-novembre-2026--bge-m3-à-la-place-de-nomic-embed-text) | retenu |
+
+## 4 décembre 2026 (fin) : phrase d'un autre cas, réponse redemandée, second jeu de contrôle
+
+Après la prudence, les erreurs relues restaient de trois sortes : la règle
+d'un autre cas, les calculs et les dates, et des « oui » ou « non » donnés
+à une question qui demandait un délai ou un montant. Les 12 jeux étant
+vus, un second jeu de contrôle a d'abord été écrit.
+
+**Second jeu de contrôle** `fp-c2`
+([`corpus/fonction-publique/README.md`](corpus/fonction-publique/README.md#second-jeu-de-contrôle)) :
+195 questions (113 avec réponse, 82 sans) sur les mêmes 205 fiches,
+écrites et relues comme le premier, par de nouveaux rédacteurs qui ne
+connaissaient ni le code ni les erreurs des modèles. Versé dans le dépôt
+(`8c05c66`) avant le code qu'il mesure ; ses limites sont dites dans son
+README.
+
+**Mise au point sur les 663 questions vues** (les 10 anciens jeux, fp-dev
+et fp-c : 421 avec réponse, 242 sans), au banc d'essai : les réponses sont
+recueillies une fois, puis chaque garde-fou est rejoué sur ces mêmes
+réponses, avec le juge v4. Deux comptages : par mots-clés, puis avec le
+verdict de la relecture pour les réponses déjà relues (les réponses
+nouvelles, celles des consignes d'essai, ne sont pas relues) :
+
+| Variante | Mots-clés : justes (sur 421) | erreurs | dont inventées | Après relecture : justes | erreurs |
+|---|---|---|---|---|---|
+| prudence publiée (appui, silence, juge v4) | 244 | 20 | 8 | 237 | 27 |
+| **+ phrase d'un autre cas** | **241** | **17** | **8** | **234** | **24** |
+| + phrase d'un autre cas, réponse redemandée | 240 | 17 | 9 | 238 | 19 |
+| + phrase d'un autre cas, « oui » ou « non » à une question ouverte écarté | 210 | 13 | 8 | 208 | 15 |
+| + phrase d'un autre cas, consigne « question ouverte » pour toutes les questions | 231 | 29 | 15 | non relues | |
+| + phrase d'un autre cas, consigne « calculs écrits » pour toutes les questions | 227 | 12 | 5 | non relues | |
+| + la même, calculs refaits par le code | 227 | 12 | 5 | non relues | |
+
+- **Phrase d'un autre cas** (sans modèle) : le programme compare la
+  question aux titres de la partie de fiche d'où vient la phrase citée. La
+  réponse est écartée si la question nomme une seule fonction publique
+  (État, territoriale, hospitalière) et la partie une autre ; si la
+  question nomme un seul statut (fonctionnaire, contractuel) et la partie
+  l'autre ; ou si la fiche ne s'applique qu'à partir du 1er janvier d'une
+  année que la question n'atteint pas. La page dit alors pourquoi (« la
+  phrase vient d'une partie sur la fonction publique hospitalière, la
+  question porte sur la fonction publique de l'État »). Le juge v4 lisait
+  déjà ces titres, mais laissait passer une partie de ces cas. Le prix :
+  quand la même règle est écrite dans plusieurs parties et que le modèle
+  cite la mauvaise, une réponse juste est écartée.
+- **Réponse redemandée** : à une question ouverte (« combien », « quand »,
+  « quel »…), une réponse qui commence par « oui » ou « non » annonce
+  souvent une erreur. Le programme redemandait alors la réponse, avec une
+  phrase de consigne en plus : ne commencer ni par « oui » ni par « non »,
+  écrire les calculs en entier. Une question est dite ouverte si un mot
+  interrogatif y vient avant toute inversion (« puis-je »), dans sa
+  dernière phrase.
+- **Écarter** ces réponses au lieu de les redemander retire des erreurs,
+  mais beaucoup plus de réponses justes : non retenu.
+- **La consigne « question ouverte » pour toutes les questions** ajoute des
+  erreurs, et des réponses inventées : la consigne pousse le modèle à
+  répondre plutôt qu'à se taire. Non retenu.
+- **La consigne « calculs écrits »** (« Si tu fais un calcul, écris-le en
+  entier, avec ses nombres et son résultat ») retire 5 erreurs, mais 14
+  réponses justes. Refaire par le code les calculs écrits
+  (« 30 × 3 € = 90 € ») n'écarte aucune réponse de plus. Faire extraire
+  les calculs par le modèle, dans un échange à part, pour les refaire :
+  au mieux une erreur retirée pour une réponse juste perdue. Non retenus.
+
+Configuration figée : prudence publiée, phrase d'un autre cas et réponse
+redemandée (commit `5711ee5`).
+
+**Mesure unique sur le jeu neuf fp-c2**, une passe par configuration :
+
+| Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs | Temps par question |
+|---|---|---|---|---|---|---|---|
+| ministral-3 8B sans prudence | 74/113 | 10 | 29 | 53/82 | 29 | 58 | 1,5 s |
+| prudence publiée (code de `7875b94`) | 44/113 | 61 | 8 | 78/82 | 4 | 12 | 2,8 s |
+| + phrase d'un autre cas, réponse redemandée (`5711ee5`) | 43/113 | 63 | 7 | 78/82 | 4 | 11 | 2,9 s |
+| **+ phrase d'un autre cas seule** | **42/113** | 64 | **7** | **79/82** | **3** | **10** | 2,8 s |
+
+La dernière ligne n'est pas une passe de plus : le garde-fou, qui n'appelle
+pas le modèle, a été appliqué aux réponses de la passe « prudence
+publiée ». Il en écarte 4 sur 56 : 2 réponses correctes, 1 fausse, 1
+inventée. Sur ce jeu, le passage qui contient la réponse est parmi les 4
+transmis pour 90 questions sur 113 (en tête 57 fois).
+
+**Relues une à une**, fiche à l'appui (calculs et dates refaits) :
+
+| Configuration | Réponses affichées | Correctes | Fausses | Inventées | Discutables | Erreurs |
+|---|---|---|---|---|---|---|
+| prudence publiée | 56 | 42 | 8 | 4 | 2 | 12 |
+| + phrase d'un autre cas, réponse redemandée | 54 | 40 | 7 | 4 | 3 | 11 |
+| **+ phrase d'un autre cas seule** | **52** | **40** | **7** | **3** | **2** | **10** |
+
+Le comptage automatique se trompe dans les deux sens : dans la passe
+« prudence publiée », il compte fausses 2 réponses correctes (« les 2
+premières années », que les mots-clés « 24 mois » ou « 2 ans » ne
+reconnaissent pas) et justes 2 réponses fausses (1/151,67 du traitement
+retenu pour 3 heures de grève au lieu de 3/151,67 ; une date limite qui ne
+vaut que pour une naissance le 30 novembre).
+
+**Ce qu'on a appris.**
+
+- **Le jeu neuf ne confirme pas la réponse redemandée.** Sur fp-c2, elle
+  ajoute 4 erreurs : deux dates fausses (une pension « au 1er juin 2027 »
+  pour une cessation le 10 mars, au lieu du 1er avril ; 90 jours avant le
+  1er avril comptés jusqu'au 1er décembre au lieu du 1er janvier) et deux
+  réponses inventées, dont une à une question fermée prise pour ouverte :
+  sans ses accents, « où » se confond avec la conjonction « ou ». Elle ne
+  retire qu'une erreur, gagne une réponse juste et en perd une. Sur les
+  jeux vus, son gain n'apparaissait qu'après relecture : au comptage par
+  mots-clés, elle ne gagnait rien (240 justes et 17 erreurs au lieu de 241
+  et 17). Elle remplaçait des réponses relues fausses par des réponses
+  nouvelles, comptées par mots-clés seulement : un gain que rien ne
+  vérifiait.
+- **Le garde-fou « autre cas » échange une erreur contre une réponse
+  juste**, sur les jeux vus (3 et 3) comme sur le jeu neuf (2 et 2,
+  relues). Pour un service public, où une réponse fausse coûte plus qu'un
+  renvoi aux passages, ce compromis est retenu.
+- **Le second jeu neuf donne plus d'erreurs que le premier** : 12 erreurs
+  relues pour la même prudence publiée, au lieu de 5 sur fp-c. Ses
+  rédacteurs devaient en plus vérifier les autres fonctions publiques et
+  les deux versions d'une règle (2026 et 2027), ce qui a pu donner des
+  questions plus difficiles. Sur 195 questions, l'écart d'un jeu à l'autre
+  dépasse donc de loin l'effet d'un garde-fou : un gain de 2 erreurs ne se
+  lit pas sur un seul jeu.
+- **Les erreurs restantes sont surtout des calculs, des dates et des
+  comparaisons** (les 7 réponses fausses) : 60 ans moins le tiers de 18 ans donnés « 52 ans » au lieu
+  de 54 ; 7 heures × 30/35 données « 5 heures » au lieu de 6 ; 5 mois
+  d'ancienneté comptés « supérieurs à 6 mois » ; une note de 4 sur 20 jugée
+  non éliminatoire, quand la règle citée élimine sous 5 ; une enfant née 4
+  mois après un décès exclue d'une règle qui couvre les 300 jours. Les 3
+  réponses inventées prennent la règle d'une autre procédure (un délai du
+  contrôle des départs vers le privé), d'une autre cotisation (le taux
+  salarial donné pour celui de l'employeur) ou d'un autre statut. Dans ce
+  dernier cas, une fiche sur les fonctionnaires citée pour un contractuel,
+  seul le titre de la fiche nomme le statut, et le garde-fou ne lit le
+  statut que dans les titres des parties : une piste, à mesurer sur un jeu
+  neuf.
+- **Le modèle et son juge ne répondent pas toujours pareil** d'une passe
+  à l'autre, malgré une température nulle : 2 erreurs de la passe « prudence
+  publiée » ne se reproduisent pas dans l'autre passe, 1 réponse juste
+  non plus.
+
+Décision : **le garde-fou « phrase d'un autre cas » est retenu**, dans les
+prudences « appui » et « couverture » (`RAG_PRUDENCE=non` s'en passe). **La
+réponse redemandée est retirée** (son code reste dans le commit
+`5711ee5`) ; les consignes « question ouverte » et « calculs écrits » ne
+sont pas retenues. Les deux jeux de contrôle sont désormais vus : le
+prochain changement demande un nouveau jeu neuf.
+
+Pour reproduire (jeu neuf, une fois par configuration ; la réponse
+redemandée demande le code de `5711ee5`) :
+
+```sh
+rag-local evaluer --questions corpus/fonction-publique/questions/controle-2.jsonl   --documents-evaluation corpus/fonction-publique/documents --embeddings bge-m3   --details --prudence couverture      # ou --prudence non
+```
 
 ## 4 décembre 2026 (suite) : ministral-3 8B, détecteur de refus strict, corpus élargi, prudence
 

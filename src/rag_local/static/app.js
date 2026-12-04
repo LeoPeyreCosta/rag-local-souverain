@@ -145,7 +145,8 @@ function afficherAppui(evenement) {
   const cite = morceau(passage.texte, evenement.debut, evenement.fin);
   zone.className = "appui";
   const intro = document.createElement("p");
-  intro.textContent = `Phrase qui appuie la réponse (passage ${evenement.rang}, ${passage.source}) :`;
+  const section = evenement.section ? `, ${evenement.section}` : "";
+  intro.textContent = `Phrase qui appuie la réponse (passage ${evenement.rang}, ${passage.source}${section}) :`;
   const citation = document.createElement("blockquote");
   citation.textContent = cite;
   zone.append(intro, citation);
@@ -175,17 +176,20 @@ function afficherAppui(evenement) {
 }
 
 // Un refus n'est pas vérifié : le modèle refuse parfois alors que la réponse
-// est dans les passages, et le programme prend aussi pour un refus certaines
-// réponses (« les extraits ne mentionnent pas… »). L'agent est invité à lire.
-function afficherRefus() {
+// est dans les passages. Avec la prudence, une réponse que le programme n'a
+// pas pu vérifier est aussi remplacée par le refus, avec sa raison
+// (« ecartee »). Dans les deux cas, l'agent est invité à lire les passages.
+function afficherRefus(ecartee) {
   const zone = element("appui");
   zone.replaceChildren();
   zone.hidden = false;
   zone.className = "appui a-verifier";
   const texte = document.createElement("p");
+  const pourquoi = ecartee
+    ? `Réponse du modèle écartée : ${ecartee}.`
+    : "Pas de réponse trouvée par le modèle.";
   texte.textContent =
-    "Pas de réponse trouvée par le modèle. Les passages qu'il a lus sont ci-dessous : " +
-    "la réponse y est parfois quand même.";
+    `${pourquoi} Les passages qu'il a lus sont ci-dessous : la réponse y est parfois quand même.`;
   zone.append(texte);
 }
 
@@ -274,7 +278,7 @@ function traiter(evenement) {
     case "fin": {
       if (evenement.refus) {
         reponse.classList.add("refus");
-        afficherRefus();
+        afficherRefus(evenement.ecartee);
       }
       element("duree").textContent = `Réponse en ${String(evenement.duree_s).replace(".", ",")} s.`;
       annoncer(`Réponse : ${reponse.textContent} ${texteAppui()}`.trim());

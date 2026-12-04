@@ -29,7 +29,17 @@ from .config import Reglages
 from .documents import EXTENSIONS, lire_documents
 from .index import Index
 from .ollama import ClientOllama, Modeles
-from .reponse import appuyer, controler, est_un_refus, lire_consigne, rechercher, repondre
+from .reponse import (
+    MOTIFS_LISIBLES,
+    PRUDENCES,
+    REFUS,
+    controler,
+    est_un_refus,
+    lire_consigne,
+    rechercher,
+    repondre,
+    verifier,
+)
 
 STATIQUE = Path(__file__).parent / "static"
 TAILLE_MAX = 20 * 1024 * 1024  # octets par fichier déposé
@@ -68,6 +78,9 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
     modeles = modeles or ClientOllama(reglages.ollama_url, reglages.modele_llm, reglages.modele_embeddings)
     etat: dict[str, Index | None] = {"index": Index.charger(reglages.fichier_index)}
     consigne = lire_consigne(reglages.fichier_consigne)
+    prudence = reglages.prudence
+    if prudence not in PRUDENCES:
+        raise ValueError(f"RAG_PRUDENCE : {prudence!r}, attendu {', '.join(PRUDENCES)}")
     indexation = threading.Lock()
 
     application = FastAPI(title="RAG local", docs_url=None, redoc_url=None, openapi_url=None)
@@ -122,27 +135,39 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                     ],
                 })
                 texte = []
+                # Avec la prudence, la réponse n'est envoyée qu'une fois vérifiée : une réponse écartée
+                # ne doit pas s'afficher, même un instant.
                 for morceau in repondre(recherche, modeles, consigne):
                     texte.append(morceau)
-                    yield _ligne({"type": "texte", "contenu": morceau})
+                    if prudence == "non":
+                        yield _ligne({"type": "texte", "contenu": morceau})
                 reponse = "".join(texte)
                 refus = est_un_refus(reponse)
-                appui = None
                 if not refus:
                     yield _ligne({"type": "verification"})
-                    _, appui = appuyer(recherche, reponse, modeles)
+                verification = verifier(question, recherche, reponse, modeles, index, prudence, consigne)
+                if prudence != "non":
+                    yield _ligne({"type": "texte", "contenu": REFUS if verification.motif else reponse})
+                appui = verification.appui
+                if verification.motif:
+                    refus = True
+                elif not refus:
                     if appui:
                         passage = recherche.passages[appui.rang - 1][1].texte
                         yield _ligne({
                             "type": "appui", "trouve": True, "rang": appui.rang, "debut": appui.debut,
-                            "fin": appui.fin,
+                            "fin": appui.fin, "section": verification.section,
                             "absents": controler(question, passage, modeles) if reglages.controle_mots else [],
                         })
                     else:
                         yield _ligne({"type": "appui", "trouve": False})
                 duree = time.perf_counter() - depart
-                yield _ligne({"type": "fin", "refus": refus, "duree_s": round(duree, 1)})
-                etat = "refus" if refus else ("réponse appuyée" if appui else "réponse non vérifiée")
+                yield _ligne({
+                    "type": "fin", "refus": refus, "duree_s": round(duree, 1),
+                    "ecartee": MOTIFS_LISIBLES.get(verification.motif, ""),
+                })
+                etat = ("réponse écartée : " + verification.motif if verification.motif
+                        else "refus" if refus else "réponse appuyée" if appui else "réponse non vérifiée")
                 journal(f"{etat} en {duree:.1f} s".replace(".", ",") + f" | {_court(question)} → {_court(reponse)}")
             except Exception as erreur:  # l'en-tête est déjà parti : on signale dans le flux
                 journal(f"erreur | {_court(question)} → {erreur}")

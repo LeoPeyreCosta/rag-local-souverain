@@ -22,10 +22,16 @@ class Modeles(Protocol):
     def repondre_json(self, messages: list[dict[str, str]], schema: dict) -> str: ...
 
 
+def est_installe(modele: str, installes: set[str]) -> bool:
+    """« bge-m3 » désigne « bge-m3:latest », comme pour ``ollama pull`` ; une autre
+    taille (« ministral-3:14b » pour « ministral-3:8b ») ne compte pas."""
+    return modele in installes or (":" not in modele and f"{modele}:latest" in installes)
+
+
 @dataclass
 class ClientOllama:
     url: str = "http://127.0.0.1:11434"  # pas localhost : voir config.py
-    modele_llm: str = "mistral-nemo"
+    modele_llm: str = "ministral-3:8b"
     modele_embeddings: str = "bge-m3"
 
     def disponible(self) -> bool:
@@ -40,7 +46,8 @@ class ClientOllama:
             modeles = requests.get(f"{self.url}/api/tags", timeout=5).json().get("models", [])
         except (requests.RequestException, ValueError):
             return set()
-        return {m.get("name", "").split(":")[0] for m in modeles}
+        # Noms complets (« ministral-3:8b », « bge-m3:latest ») : la taille compte.
+        return {m.get("name", "") for m in modeles}
 
     def vecteurs(self, textes: list[str], lot: int = 32) -> list[list[float]]:
         resultat: list[list[float]] = []

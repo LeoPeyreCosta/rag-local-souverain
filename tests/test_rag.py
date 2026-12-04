@@ -14,26 +14,32 @@ from rag_local.evaluation import (
     tableau_appuis,
     tableau_controle,
     tableau_controle_seul,
+    tableau_prudence,
 )
 from rag_local.index import Index, Passage
 from rag_local.reponse import (
-    CONSIGNE,
     CONSIGNE_CITATION_AVANT,
     CONSIGNE_CONTROLE,
+    CONSIGNE_COUVERTURE,
     REFUS,
     ReponseCitee,
     appuyer,
     avertissement,
+    avoue_le_silence,
     controler,
+    couvre,
     elargir_passages,
     est_un_refus,
+    lire_consigne,
     localiser,
     messages,
+    motif_d_ecart,
     mots_absents,
     normaliser,
     rechercher,
     repondre,
     repondre_en_citant,
+    section_citee,
 )
 
 
@@ -109,12 +115,18 @@ def test_index_enregistre_et_relu(tmp_path, documents, modeles):
 def test_refus_reconnu():
     assert est_un_refus(REFUS)
     assert est_un_refus("Désolé. JE NE TROUVE PAS cette information dans les documents fournis.")
-    # Le modèle reformule parfois la phrase imposée :
-    assert est_un_refus("La cantine du personnel n'est pas mentionnée dans les extraits fournis.")
-    assert est_un_refus("Les informations fournies ne précisent pas quel jour.")
-    assert est_un_refus("Le numéro à appeler n'est pas spécifié dans les documents fournis.")
+    assert est_un_refus("Non, je ne trouve pas cette information dans les documents.")
+    assert est_un_refus("Je suis désolé, mais je ne trouve pas cette information dans les documents.")
+    assert est_un_refus(f"{REFUS} Les extraits ne parlent que des agents titulaires.")  # explication après
+    # Une affirmation d'abord, puis la phrase : c'est une réponse.
+    assert not est_un_refus(f"Non, ce temps ne compte pas comme temps de travail effectif. {REFUS}")
     assert not est_un_refus("Vous avez droit à 25 jours.")
     assert not est_un_refus("Les amendes ne sont pas remboursées.")  # une négation n'est pas un refus
+    # Une tournure n'est pas un refus : ces réponses passent par la vérification.
+    assert not est_un_refus("La cantine du personnel n'est pas mentionnée dans les extraits fournis.")
+    assert not est_un_refus(
+        "Non, vous n'avez pas droit à une autorisation d'absence, car les extraits ne mentionnent pas ce cas."
+    )
 
 
 def test_consigne_et_extraits(documents, modeles):
@@ -305,6 +317,114 @@ def test_mesures_de_recherche_et_de_reponse(documents):
     assert sans_controle.controlees == 0 and sans_controle.erronees_signalees == 1
     sans = mesurer_reponses(questions, index, modeles, k=1, appui=False)
     assert sans.justes == 1 and sans.justes_appuyees == 0 and len(modeles.demandes_json) == 7
+
+
+def test_prudence_ecarte_les_reponses_sans_appui_ou_mal_couvertes(documents):
+    questions = [
+        {"id": "q1", "question": "jours de congés annuels", "preuve": "25 jours de congés", "mots_cles": [["25"]]},
+        {"id": "q2", "question": "agent congés", "preuve": "25 jours", "mots_cles": [["25"]]},
+        {"id": "q3", "question": "salaire du maire", "preuve": None, "mots_cles": None},
+        {"id": "q4", "question": "prime de fin d'année", "preuve": None, "mots_cles": None},
+    ]
+    reponses = {
+        "jours de congés annuels": ["Vous avez droit à 25 jours."],  # juste, appuyée
+        "agent congés": ["Vous avez droit à 25 jours."],  # juste, mais citation vide
+        "salaire du maire": ["Il gagne 3000 euros."],  # inventée, appuyée sur une phrase réelle
+        "prime de fin d'année": [REFUS],
+    }
+    citations = {
+        "jours de congés annuels": "Un agent a droit à 25 jours de congés annuels.",
+        "agent congés": "",
+        "salaire du maire": "Un agent a droit à 25 jours de congés annuels.",
+    }
+    modeles = ModelesFactices(
+        "conges agent jours annuels teletravail semaine limite",
+        reponse=lambda msgs: reponses[question_posee(msgs)],
+        citation=lambda msgs: citations[question_posee(msgs[:2])],
+        couverture=lambda msgs: "non" if "maire" in msgs[-1]["content"] else "oui",
+    )
+    index, _ = Index.construire(lire_documents(documents), modeles)
+    lignes: list[str] = []
+
+    sans = mesurer_reponses(questions, index, modeles, k=1, controle=False)
+    assert (sans.justes, sans.inventees, sans.ecartees_justes, sans.ecartees_erronees) == (2, 1, 0, 0)
+
+    appui = mesurer_reponses(questions, index, modeles, k=1, appui=False, controle=False, journal=lignes.append,
+                             prudence="appui")
+    # q2 juste mais sans appui : écartée, comptée comme refus à tort ; q3 appuyée : toujours inventée.
+    assert (appui.justes, appui.refus_a_tort, appui.inventees, appui.refus_corrects) == (1, 1, 1, 1)
+    assert (appui.ecartees_justes, appui.ecartees_erronees, appui.couvertures_jugees) == (1, 0, 0)
+    assert "q2 : REFUS À TORT (réponse juste écartée : sans appui)" in lignes[1]
+    assert (appui.justes_appuyees, appui.erronees_signalees) == (1, 0)  # seules les réponses affichées
+    assert "| faux | appui | 1 | 0 |" in tableau_prudence([appui])
+
+    lignes.clear()
+    couverture = mesurer_reponses(questions, index, modeles, k=1, controle=False, journal=lignes.append,
+                                  prudence="couverture")
+    assert (couverture.justes, couverture.inventees, couverture.refus_corrects) == (1, 0, 2)
+    assert (couverture.ecartees_justes, couverture.ecartees_erronees, couverture.couvertures_jugees) == (1, 1, 2)
+    assert "q3 : refus correct (réponse inventée écartée : phrase qui ne couvre pas le cas)" in lignes[2]
+    juge = [d for d in modeles.demandes_json if d[0]["content"] == CONSIGNE_COUVERTURE]
+    assert juge[-1][1]["content"] == (
+        "QUESTION : salaire du maire\nRÉPONSE : Il gagne 3000 euros.\nSECTION : Congés\n"
+        "PHRASE : Un agent a droit à 25 jours de congés annuels")  # le passage cité, tel que retrouvé
+
+    # Une réponse appuyée qui dit que les extraits n'en parlent pas est écartée, sans juge.
+    reponses["jours de congés annuels"] = ["25 jours, mais les extraits ne précisent pas pour les stagiaires."]
+    lignes.clear()
+    silence = mesurer_reponses(questions[:1], index, modeles, k=1, controle=False, journal=lignes.append,
+                               prudence="couverture")
+    assert (silence.justes, silence.ecartees_justes, silence.couvertures_jugees) == (0, 1, 0)
+    assert "écartée : la réponse dit que les extraits n'en parlent pas)" in lignes[0]
+
+    with pytest.raises(ValueError):
+        mesurer_reponses(questions, index, modeles, prudence="totale")
+
+
+def test_reponse_qui_avoue_le_silence_des_extraits():
+    for reponse in (
+        "Non. Les extraits ne mentionnent pas de report pour les RTT.",
+        "Non, car les documents ne précisent aucun délai de route.",
+        "Oui, même si ce cas n'est pas explicitement prévu.",
+        "Il n'y a aucune mention d'un remboursement.",
+    ):
+        assert avoue_le_silence(reponse), reponse
+    for reponse in (
+        "Vous avez droit à 5 jours ouvrables.",
+        "Non, les amendes ne sont pas remboursées.",
+        "Cette durée ne peut être majorée qu'en cas de déplacement, ce qui n'est pas mentionné dans votre cas.",
+    ):
+        assert not avoue_le_silence(reponse), reponse
+
+
+def test_juge_de_couverture_illisible():
+    modeles = ModelesFactices("x")
+    assert couvre("q", "r", "p", modeles)
+    for brut in ("pas du JSON", "[]", '{"justifiee": "peut-être"}'):
+        modeles.repondre_json = lambda messages, schema, b=brut: b
+        assert not couvre("q", "r", "p", modeles)
+
+
+def test_section_de_la_phrase_citee(modeles):
+    texte = "# Décès d'un proche\n\n## Fonction publique d'État\n\nTrois jours.\n\n## Fonction publique hospitalière\n\nCinq jours."
+    index, _ = Index.construire([("deces.md", texte)], modeles, taille=40, chevauchement=0)
+    dernier = index.passages[-1]
+    assert "Cinq jours" in dernier.texte
+    decalage = dernier.texte.index("Cinq")
+    assert section_citee(index, dernier, decalage) == "Décès d'un proche › Fonction publique hospitalière"
+    assert section_citee(index, Passage("autre.md", "Cinq jours.", [])) == ""  # position inconnue
+
+
+def test_motif_d_ecart():
+    appui = object()  # seule sa présence compte
+    assert motif_d_ecart("non", "Non, les extraits ne mentionnent pas ce cas.", None) == ""
+    assert motif_d_ecart("couverture", REFUS, None) == ""
+    assert motif_d_ecart("appui", "Non. Les extraits ne précisent pas ce cas.", appui) == (
+        "la réponse dit que les extraits n'en parlent pas")
+    assert motif_d_ecart("appui", "25 jours.", None) == "sans appui"
+    assert motif_d_ecart("appui", "25 jours.", appui, couverte=False) == ""  # pas de juge avec « appui »
+    assert motif_d_ecart("couverture", "25 jours.", appui, couverte=False) == "phrase qui ne couvre pas le cas"
+    assert motif_d_ecart("couverture", "25 jours.", appui) == ""
 
 
 def test_controle_mesure_seul(documents, modeles):
@@ -514,7 +634,10 @@ def test_citation_avant_la_reponse(documents):
     assert "".join(citee) == "Vous avez droit à 25 jours."
     assert localiser(citee.citation, [p for _, p in recherche.passages]) is not None
     assert vus[0][0]["content"] == CONSIGNE_CITATION_AVANT and "Réponds en JSON" in CONSIGNE_CITATION_AVANT
-    assert CONSIGNE_CITATION_AVANT.startswith(CONSIGNE[: CONSIGNE.index("Si aucun extrait")])  # mêmes règles
+    # Les variantes « citation d'abord », mesurées le 2 décembre, gardent les règles de la consigne
+    # d'alors (consignes/mistral-nemo.txt).
+    precedente = lire_consigne(Path(__file__).resolve().parents[1] / "consignes" / "mistral-nemo.txt")
+    assert CONSIGNE_CITATION_AVANT.startswith(precedente[: precedente.index("Si aucun extrait")])
 
     vide = repondre_en_citant(rechercher("x", Index("faux"), modeles), modeles)
     assert "".join(vide) == REFUS and vide.citation == ""

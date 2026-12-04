@@ -16,7 +16,7 @@ class ModelesFactices:
     une fonction de la question et des extraits."""
 
     def __init__(self, vocabulaire: str, reponse=None, modele_embeddings: str = "faux", citation=None,
-                 equivalents=None):
+                 equivalents=None, couverture=None):
         self.vocabulaire = normaliser(vocabulaire).split()
         self.modele_embeddings = modele_embeddings
         self.reponse = reponse or (lambda messages: ["Réponse ", "factice."])
@@ -25,6 +25,8 @@ class ModelesFactices:
         #: Contrôle des mots : {mot de la question: expression du passage}.
         #: Par défaut, aucun équivalent : tous les mots absents sont signalés.
         self.equivalents = equivalents or (lambda messages, mots: {mot: "" for mot in mots})
+        #: Juge de couverture (voir reponse.couvre) : « oui » ou « non ».
+        self.couverture = couverture or (lambda messages: "oui")
         self.textes_vectorises: list[str] = []
         self.demandes_json: list[list[dict]] = []
 
@@ -40,6 +42,8 @@ class ModelesFactices:
         self.demandes_json.append(messages)
         if "citation" in schema["properties"]:
             return json.dumps({"citation": self.citation(messages)})
+        if "justifiee" in schema["properties"]:
+            return json.dumps({"affirmation": "", "phrase_dit": "", "justifiee": self.couverture(messages)})
         return json.dumps(self.equivalents(messages, list(schema["properties"])), ensure_ascii=False)
 
     def disponible(self) -> bool:

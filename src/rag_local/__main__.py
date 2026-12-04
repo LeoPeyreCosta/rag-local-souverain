@@ -24,13 +24,25 @@ from .evaluation import (
     mesurer_reponses,
     tableau_appuis,
     tableau_controle,
+    tableau_prudence,
     tableau_controle_seul,
     tableau_recherche,
     tableau_reponses,
 )
 from .index import Index
-from .ollama import ClientOllama
-from .reponse import appuyer, avertissement, controler, est_un_refus, lire_consigne, rechercher, repondre
+from .ollama import ClientOllama, est_installe
+from .reponse import (
+    MOTIFS_LISIBLES,
+    PRUDENCES,
+    REFUS,
+    avertissement,
+    controler,
+    est_un_refus,
+    lire_consigne,
+    rechercher,
+    repondre,
+    verifier,
+)
 
 
 def _reglages(args: argparse.Namespace) -> Reglages:
@@ -64,7 +76,7 @@ def _verifier(args: argparse.Namespace) -> None:
     if disponible:
         installes = client.modeles_installes()
         for role, modele in (("Modèle", reglages.modele_llm), ("Embeddings", reglages.modele_embeddings)):
-            etat = "OK" if modele.split(":")[0] in installes else f"absent (ollama pull {modele})"
+            etat = "OK" if est_installe(modele, installes) else f"absent (ollama pull {modele})"
             print(f"{role:<11} : {modele} → {etat}")
     index = Index.charger(reglages.fichier_index)
     print(f"Index       : {reglages.fichier_index} → "
@@ -91,20 +103,35 @@ def _demander(args: argparse.Namespace) -> None:
     if index is None:
         sys.exit("Pas d'index. Lancez d'abord : rag-local indexer")
     client = _client(reglages, index.modele_embeddings)
+    prudence = args.prudence or reglages.prudence
+    if prudence not in PRUDENCES:
+        sys.exit(f"RAG_PRUDENCE : {prudence!r}, attendu {', '.join(PRUDENCES)}")
     recherche = rechercher(args.question, index, client, reglages.nb_passages, reglages.contexte)
     texte = []
     print()
-    for morceau in repondre(recherche, client, _consigne(reglages.fichier_consigne)):
+    consigne = _consigne(reglages.fichier_consigne)
+    # Avec la prudence, la réponse n'est affichée qu'une fois vérifiée.
+    if prudence != "non":
+        print("Rédaction et vérification de la réponse…", end="", flush=True)
+    for morceau in repondre(recherche, client, consigne):
         texte.append(morceau)
-        print(morceau, end="", flush=True)
-    print("\n")
+        if prudence == "non":
+            print(morceau, end="", flush=True)
     reponse = "".join(texte)
-    if not est_un_refus(reponse):
-        _, appui = appuyer(recherche, reponse, client)
+    verification = verifier(args.question, recherche, reponse, client, index, prudence, consigne)
+    if prudence != "non":
+        print("\r" + " " * 42 + "\r", end="")
+        print(REFUS if verification.motif else reponse.strip(), end="")
+    print("\n")
+    if verification.motif:
+        print(f"Réponse du modèle écartée : {MOTIFS_LISIBLES[verification.motif]}. "
+              "Lisez les passages ci-dessous : la réponse y est parfois quand même.\n")
+    elif not est_un_refus(reponse):
+        appui = verification.appui
         if appui:
             passage = recherche.passages[appui.rang - 1][1]
-            cite = " ".join(passage.texte[appui.debut : appui.fin].split())
-            print(f"Phrase qui appuie la réponse [{appui.rang}] {passage.source} :\n  « {cite} »\n")
+            ou = f"{passage.source}{f' › {verification.section}' if verification.section else ''}"
+            print(f"Phrase qui appuie la réponse [{appui.rang}] {ou} :\n  « {verification.cite} »\n")
             absents = controler(args.question, passage.texte, client) if args.controle else []
             if absents:
                 print(f"Attention : {avertissement(absents)}\n")
@@ -167,10 +194,10 @@ def _evaluer(args: argparse.Namespace) -> None:
             if journal:
                 journal(f"Réponses : {len(questions)} questions, modèle {client.modele_llm}, "
                         f"contexte {args.contexte} caractères, citation avant la réponse : {args.citation_avant}, "
-                        f"consigne : {fichier_consigne or 'celle du programme'}")
+                        f"consigne : {fichier_consigne or 'celle du programme'}, prudence : {args.prudence}")
             reponses.append(mesurer_reponses(questions, index, client, reglages.nb_passages,
                                              not args.sans_appui, not args.sans_controle, args.contexte, journal,
-                                             args.citation_avant, consigne))
+                                             args.citation_avant, consigne, args.prudence))
     avec = sum(1 for q in questions if q["preuve"])
     print(f"{len(questions)} questions ({avec} avec réponse dans les documents), "
           f"{len(documents)} documents, {len(index.passages)} passages\n")
@@ -187,6 +214,9 @@ def _evaluer(args: argparse.Namespace) -> None:
             if not args.sans_controle:
                 print()
                 print(tableau_controle(reponses))
+        if args.prudence != "non":
+            print()
+            print(tableau_prudence(reponses))
     if controles:
         print(f"\nContrôle seul : {len(deplacees)} questions déplacées\n")
         print(tableau_controle_seul(controles))
@@ -223,6 +253,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("question")
     p.add_argument("--controle", action="store_true",
                    help="contrôler les mots de la question (essai, voir le README ; désactivé par défaut)")
+    p.add_argument("--prudence", choices=list(PRUDENCES),
+                   help="écarter les réponses non vérifiées (défaut : RAG_PRUDENCE, voir le README)")
     p.set_defaults(f=_demander)
     p = sous.add_parser("serveur", parents=[commun], help="lancer l'interface web")
     p.add_argument("--hote", default="127.0.0.1")
@@ -246,6 +278,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--consigne", metavar="FICHIER",
                    help="essai : consigne lue dans un fichier texte, à la place de celle du programme ; elle doit "
                         "contenir la phrase de refus (défaut : RAG_CONSIGNE)")
+    p.add_argument("--prudence", choices=list(PRUDENCES), default=Reglages().prudence,
+                   help="écarter les réponses sans phrase d'appui retrouvée (« appui »), ou dont la phrase ne "
+                        "couvre pas le cas posé (« couverture ») ; défaut : RAG_PRUDENCE")
     p.add_argument("--hybride", action="store_true",
                    help="essai : mesurer la recherche fusionnée par le sens et par les mots (voir HISTORIQUE.md)")
     p.add_argument("--deplacees", help="questions déplacées : mesurer le contrôle seul (voir corpus/README.md)")

@@ -15,6 +15,7 @@ def application(tmp_path, documents):
     reglages = Reglages()
     reglages.dossier_documents = documents
     reglages.fichier_index = tmp_path / "index.json"
+    reglages.prudence = "non"  # la réponse arrive au fil de l'eau ; avec la prudence, voir plus bas
     modeles = ModelesFactices(
         "conges agent jours annuels teletravail semaine limite",
         reponse=lambda msgs: ["Vous avez ", "droit à 25 jours."] if "congés" in msgs[-1]["content"][-60:] else [REFUS],
@@ -73,6 +74,7 @@ def test_reponse_non_appuyee_signalee(tmp_path, documents):
     reglages = Reglages()
     reglages.dossier_documents = documents
     reglages.fichier_index = tmp_path / "index.json"
+    reglages.prudence = "non"  # avec la prudence, cette réponse serait écartée
     modeles = ModelesFactices(
         "conges agent jours annuels teletravail semaine limite",
         reponse=lambda msgs: ["Trente jours."],
@@ -82,6 +84,31 @@ def test_reponse_non_appuyee_signalee(tmp_path, documents):
     client.post("/api/indexer")
     flux = evenements(client.post("/api/question", json={"question": "Combien de jours de congés ?"}))
     assert {"type": "appui", "trouve": False} in flux and flux[-1]["refus"] is False
+
+
+def test_prudence_la_reponse_n_est_envoyee_qu_une_fois_verifiee(tmp_path, documents):
+    reglages = Reglages()
+    reglages.dossier_documents = documents
+    reglages.fichier_index = tmp_path / "index.json"
+    reglages.prudence = "couverture"
+    modeles = ModelesFactices(
+        "conges agent jours annuels teletravail semaine limite",
+        reponse=lambda msgs: ["Vous avez ", "droit à 25 jours."],
+        citation=lambda msgs: "Un agent a droit à 25 jours de congés annuels.",
+        couverture=lambda msgs: "non" if "frère" in msgs[-1]["content"] else "oui",
+    )
+    client = TestClient(creer_application(reglages, modeles))
+    client.post("/api/indexer")
+    flux = evenements(client.post("/api/question", json={"question": "Combien de jours de congés ?"}))
+    assert [e["type"] for e in flux] == ["sources", "verification", "texte", "appui", "fin"]
+    assert flux[2]["contenu"] == "Vous avez droit à 25 jours." and flux[3]["section"] == "Congés"
+    assert flux[-1]["refus"] is False and flux[-1]["ecartee"] == ""
+
+    flux = evenements(client.post("/api/question", json={"question": "Combien de jours de congés pour mon frère ?"}))
+    # La réponse écartée ne part jamais vers la page : le refus, et pourquoi.
+    assert [e["type"] for e in flux] == ["sources", "verification", "texte", "fin"]
+    assert flux[2]["contenu"] == REFUS and "25 jours." not in json.dumps(flux[1:], ensure_ascii=False)
+    assert flux[-1]["refus"] is True and flux[-1]["ecartee"].startswith("la phrase citée par le modèle")
 
 
 def test_controle_des_mots_desactive_par_defaut(tmp_path, documents):

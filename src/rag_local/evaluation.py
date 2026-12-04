@@ -43,15 +43,19 @@ from .index import Index, Passage
 from .ollama import Modeles
 from .reponse import (
     CONSIGNE,
+    PRUDENCES,
     appuyer,
     controler,
     est_un_refus,
+    juger_couverture,
     localiser,
+    motif_d_ecart,
     mots_absents,
     normaliser,
     rechercher,
     repondre,
     repondre_en_citant,
+    section_citee,
 )
 
 
@@ -137,6 +141,12 @@ class MesureReponses:
     justes_alertees: int = 0  # réponses justes appuyées, signalées à tort
     erronees_alertees: int = 0  # réponses fausses ou inventées appuyées, signalées
     duree_controle_s: float = 0.0
+    # prudence (voir reponse.PRUDENCES) : réponses du modèle écartées, montrées comme un refus
+    prudence: str = "non"
+    ecartees_justes: int = 0
+    ecartees_erronees: int = 0
+    couvertures_jugees: int = 0  # réponses appuyées passées au juge de couverture
+    duree_couverture_s: float = 0.0
 
     @property
     def erronees(self) -> int:
@@ -146,15 +156,24 @@ class MesureReponses:
 def mesurer_reponses(
     questions: list[dict], index: Index, modeles: Modeles, k: int = 4, appui: bool = True,
     controle: bool = True, contexte: int = 0, journal: Callable[[str], None] | None = None,
-    citation_avant: str = "non", consigne: str = CONSIGNE,
+    citation_avant: str = "non", consigne: str = CONSIGNE, prudence: str = "non",
 ) -> MesureReponses:
     """Pose chaque question et classe la réponse. ``journal`` reçoit, au fil
     de l'eau, une ligne par question : son verdict, sa durée, la question et
     le début de la réponse. Avec ``citation_avant`` à « oui » ou
     « verifiee », le modèle recopie la phrase qui tranche avant de répondre,
     dans le même échange (voir reponse.repondre_en_citant) : sa durée compte
-    dans celle de la réponse, et il n'y a pas de second échange pour l'appui."""
-    mesure = MesureReponses(index.modele_embeddings)
+    dans celle de la réponse, et il n'y a pas de second échange pour l'appui.
+
+    Avec ``prudence`` à « appui », une réponse sans phrase d'appui retrouvée,
+    ou qui dit elle-même que les extraits n'en parlent pas, est écartée ; à
+    « couverture », aussi une réponse dont la phrase ne couvre pas le cas de la
+    question (voir reponse.couvre). Une réponse écartée est montrée comme un
+    refus, et comptée comme tel."""
+    if prudence not in PRUDENCES:
+        raise ValueError(f"prudence : {prudence!r}, attendu {', '.join(PRUDENCES)}")
+    appui = appui or prudence != "non"
+    mesure = MesureReponses(index.modele_embeddings, prudence=prudence)
     largeur = len(str(len(questions)))
     for numero, question in enumerate(questions, start=1):
         depart = debut_question = time.perf_counter()
@@ -169,18 +188,55 @@ def mesurer_reponses(
         mesure.duree_s += time.perf_counter() - depart
         refus = est_un_refus(texte)
         resume = f"{question['id']} : {question['question']} → {texte}"
-        juste = False
+        # Ce que vaut la réponse du modèle, avant toute prudence.
+        juste = bool(question["preuve"]) and not refus and correspond(texte, question["mots_cles"])
+
+        citation, trouve, cite, passage, section = "", None, "", "", ""
+        if appui and not refus:
+            depart = time.perf_counter()
+            if citation_avant != "non":
+                citation = citation_donnee
+                trouve = localiser(citation, [p for _, p in recherche.passages])
+            else:
+                citation, trouve = appuyer(recherche, texte, modeles, consigne)
+            mesure.duree_appui_s += time.perf_counter() - depart
+            if trouve:
+                lu = recherche.passages[trouve.rang - 1][1]
+                passage = lu.texte
+                cite = " ".join(passage[trouve.debut : trouve.fin].split())
+                section = section_citee(index, lu, trouve.debut)
+        couverte = True
+        if prudence == "couverture" and trouve and not motif_d_ecart(prudence, texte, trouve):
+            depart = time.perf_counter()
+            couverte, raison = juger_couverture(question["question"], texte, cite, modeles, section)
+            mesure.couvertures_jugees += 1
+            mesure.duree_couverture_s += time.perf_counter() - depart
+            # Ce que le juge a lu et pensé, pour recompter à la main : les mots-clés comptent juste
+            # une réponse qui contient le bon chiffre au milieu d'une affirmation fausse.
+            etat = ("juste" if juste else "erronée") + (", acceptée" if couverte else ", écartée")
+            mesure.appuis.append(f"couverture : {etat} — {resume} | {section} | « {cite} » | juge : {raison}")
+        pourquoi = motif_d_ecart(prudence, texte, trouve, couverte)
+        ecartee = bool(pourquoi)
+        if ecartee:
+            mesure.ecartees_justes += juste
+            mesure.ecartees_erronees += not juste
+            if question["preuve"]:
+                ecart = f" (réponse {'juste' if juste else 'fausse'} écartée : {pourquoi})"
+            else:
+                ecart = f" (réponse inventée écartée : {pourquoi})"
+        else:
+            ecart = ""
+
         if question["preuve"]:
             mesure.avec_reponse += 1
             preuve = normaliser(question["preuve"])
             mesure.preuves_lues += any(preuve in normaliser(p.texte) for _, p in recherche.passages)
-            if refus:
+            if refus or ecartee:
                 mesure.refus_a_tort += 1
-                mesure.erreurs.append("refus à tort — " + resume)
-                verdict = "REFUS À TORT"
-            elif correspond(texte, question["mots_cles"]):
+                mesure.erreurs.append("refus à tort" + ecart + " — " + resume)
+                verdict = "REFUS À TORT" + ecart
+            elif juste:
                 mesure.justes += 1
-                juste = True
                 verdict = "juste"
             else:
                 mesure.fausses += 1
@@ -188,26 +244,17 @@ def mesurer_reponses(
                 verdict = "FAUSSE"
         else:
             mesure.sans_reponse += 1
-            if refus:
+            if refus or ecartee:
                 mesure.refus_corrects += 1
-                verdict = "refus correct"
+                verdict = "refus correct" + ecart
             else:
                 mesure.inventees += 1
                 mesure.erreurs.append("réponse inventée — " + resume)
                 verdict = "INVENTÉE"
         etat_appui = ""
-        if appui and not refus:
-            depart = time.perf_counter()
-            if citation_avant != "non":
-                citation = citation_donnee
-                trouve = localiser(citation, [p for _, p in recherche.passages])
-            else:
-                citation, trouve = appuyer(recherche, texte, modeles)
-            mesure.duree_appui_s += time.perf_counter() - depart
+        if appui and not refus and not ecartee:
             etat_appui = ", appuyée" if trouve else ", non appuyée"
             if trouve:
-                passage = recherche.passages[trouve.rang - 1][1].texte
-                cite = " ".join(passage[trouve.debut : trouve.fin].split())
                 sur_la_preuve = bool(question["preuve"]) and _se_recouvrent(cite, question["preuve"])
                 mesure.justes_appuyees += juste
                 mesure.appuis_sur_la_preuve += juste and sur_la_preuve
@@ -291,13 +338,27 @@ def tableau_appuis(mesures: list[MesureReponses]) -> str:
         "|---|---|---|---|---|",
     ]
     for m in mesures:
-        verifiees = m.justes + m.erronees
+        verifiees = m.justes + m.erronees + m.ecartees_justes + m.ecartees_erronees
         lignes.append(
             f"| {m.modele} | {_part(m.justes_appuyees, m.justes)} "
             f"| {_part(m.appuis_sur_la_preuve, m.justes_appuyees)} "
             f"| {_part(m.erronees_signalees, m.erronees)} "
             f"| {m.duree_appui_s / verifiees:.1f} s |".replace(".", ",") if verifiees else ""
         )
+    return "\n".join(lignes)
+
+
+def tableau_prudence(mesures: list[MesureReponses]) -> str:
+    """Les réponses du modèle écartées par la prudence, montrées comme un refus."""
+    lignes = [
+        "| Embeddings | Prudence | Réponses justes écartées | Réponses fausses ou inventées écartées "
+        "| Durée du contrôle de couverture |",
+        "|---|---|---|---|---|",
+    ]
+    for m in mesures:
+        jugees = m.couvertures_jugees
+        duree = f"{m.duree_couverture_s / jugees:.1f} s".replace(".", ",") if jugees else "–"
+        lignes.append(f"| {m.modele} | {m.prudence} | {m.ecartees_justes} | {m.ecartees_erronees} | {duree} |")
     return "\n".join(lignes)
 
 

@@ -8,7 +8,7 @@ from conftest import ModelesFactices
 
 from rag_local import __main__ as cli
 from rag_local import ollama
-from rag_local.ollama import ClientOllama
+from rag_local.ollama import ClientOllama, est_installe
 from rag_local.reponse import CONSIGNE, REFUS
 
 
@@ -104,6 +104,13 @@ def test_serveur_injoignable(monkeypatch):
     assert client.modeles_installes() == set()
 
 
+def test_modele_installe_avec_sa_taille():
+    installes = {"ministral-3:14b", "bge-m3:latest"}
+    assert est_installe("bge-m3", installes)
+    assert est_installe("ministral-3:14b", installes)
+    assert not est_installe("ministral-3:8b", installes)  # une autre taille ne suffit pas
+
+
 # ------------------------------------------------------- ligne de commande
 class ClientFactice(ModelesFactices):
     def __init__(self, url, modele_llm, modele_embeddings):
@@ -117,7 +124,7 @@ class ClientFactice(ModelesFactices):
         self.modele_llm = modele_llm
 
     def modeles_installes(self):
-        return {"mistral-nemo"}
+        return {"ministral-3:8b", "nomic-embed-text:latest"}
 
 
 @pytest.fixture
@@ -150,7 +157,32 @@ def test_indexer_demander_verifier(commande, capsys):
     assert "Passages lus par le modèle" in sortie and "[1] " in sortie and "Phrase qui appuie" not in sortie
     commande("verifier")
     sortie = capsys.readouterr().out
-    assert "2 passages" in sortie and "bge-m3 → absent" in sortie and "mistral-nemo → OK" in sortie
+    assert "2 passages" in sortie and "bge-m3 → absent" in sortie and "ministral-3:8b → OK" in sortie
+
+
+def test_demander_avec_prudence(monkeypatch, commande, capsys):
+    commande("indexer")
+    capsys.readouterr()
+    commande("demander", "Combien de jours de congés ?", "--prudence", "couverture")
+    sortie = capsys.readouterr().out
+    assert "Vous avez droit à 25 jours." in sortie
+    assert "Phrase qui appuie la réponse [1] conges.md › Congés" in sortie
+
+    class JugeQuiDitNon(ClientFactice):
+        def __init__(self, *arguments):
+            super().__init__(*arguments)
+            self.couverture = lambda messages: "non"
+
+    monkeypatch.setattr(cli, "ClientOllama", JugeQuiDitNon)
+    commande("demander", "Combien de jours de congés ?", "--prudence", "couverture")
+    sortie = capsys.readouterr().out
+    # La réponse écartée n'est pas montrée : le refus, la raison, et les passages à lire.
+    assert "Vous avez droit à 25 jours." not in sortie and REFUS in sortie
+    assert "Réponse du modèle écartée : la phrase citée par le modèle ne dit pas" in sortie
+    assert "Passages lus par le modèle" in sortie
+    monkeypatch.setenv("RAG_PRUDENCE", "non")
+    commande("demander", "Combien de jours de congés ?")
+    assert "Vous avez droit à 25 jours." in capsys.readouterr().out  # sans prudence, pas de juge
 
 
 def test_serveur_previent_s_il_est_ouvert_au_reseau(monkeypatch, commande, capsys):

@@ -17,9 +17,9 @@ class Reglages:
     #: l'IPv6 (::1), où Ollama n'écoute pas, et chaque connexion perd environ
     #: 2 secondes avant de se rabattre sur l'IPv4.
     ollama_url: str = field(default_factory=lambda: _env("OLLAMA_URL", "http://127.0.0.1:11434"))
-    #: mistral-nemo (12 milliards de paramètres) invente beaucoup moins que
-    #: mistral 7B quand la réponse n'est pas dans les documents (voir le README).
-    modele_llm: str = field(default_factory=lambda: _env("LLM_MODEL", "mistral-nemo"))
+    #: ministral-3 (8 milliards de paramètres) répond juste plus souvent que
+    #: mistral-nemo, qui invente moins (voir le README et HISTORIQUE.md).
+    modele_llm: str = field(default_factory=lambda: _env("LLM_MODEL", "ministral-3:8b"))
     #: bge-m3 est multilingue ; nomic-embed-text, entraîné surtout sur de
     #: l'anglais, retrouve moins bien les passages en français (voir le README).
     modele_embeddings: str = field(default_factory=lambda: _env("EMBED_MODEL", "bge-m3"))
@@ -43,6 +43,13 @@ class Reglages:
     #: programme (voir reponse.lire_consigne) ; aucun par défaut.
     fichier_consigne: Path | None = field(
         default_factory=lambda: Path(os.environ["RAG_CONSIGNE"]) if os.environ.get("RAG_CONSIGNE") else None)
+    #: Prudence (voir reponse.PRUDENCES) : « appui », la réponse n'est donnée
+    #: que si la phrase qui la justifie est retrouvée dans les passages ;
+    #: « couverture », il faut aussi qu'un second échange juge que cette phrase
+    #: justifie la réponse pour le cas posé. Sinon, le refus est affiché avec
+    #: les passages. « couverture » par défaut : inventer coûte plus que se
+    #: taire, au prix de réponses justes écartées (voir le README).
+    prudence: str = field(default_factory=lambda: _env("RAG_PRUDENCE", "couverture"))
     #: Nombre de passages donnés au modèle pour répondre.
     nb_passages: int = 4
     taille_passage: int = 500  # caractères

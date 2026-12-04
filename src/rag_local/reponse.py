@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from .documents import avec_fil, elargir
+from .documents import avec_fil, elargir, fil_des_titres
 from .index import Index, Passage
 from .ollama import Modeles
 
@@ -43,7 +43,26 @@ _REGLES = (
     "« la police municipale »). À une question fermée (« Puis-je… ? », « Est-ce… ? »), réponds par oui ou par non "
     "quand une règle des extraits tranche. "
 )
-CONSIGNE = _REGLES + f"Si aucun extrait ne traite du cas de la question, écris exactement : « {REFUS} »"
+#: La consigne du programme depuis le 4 décembre 2026, mise au point avec
+#: ministral-3 (8 milliards de paramètres) sur les jeux déjà vus, puis mesurée
+#: une fois sur 106 questions neuves (voir HISTORIQUE.md). Par rapport aux
+#: règles ci-dessus, gardées dans ``consignes/mistral-nemo.txt`` : ne pas
+#: étendre une règle à un cas voisin, pas de « oui » ou « non » sec, et le
+#: silence des extraits ne vaut pas « non ».
+CONSIGNE = (
+    "Tu es l'assistant documentaire d'une administration. Réponds à la QUESTION en français, en une à trois phrases, "
+    "en t'appuyant uniquement sur les EXTRAITS. N'ajoute aucun numéro de référence. "
+    "Les extraits emploient souvent d'autres mots que la question (« vidéosurveillance » pour « vidéoprotection ») "
+    "et énoncent des règles générales : applique-les au cas de la question (les policiers municipaux relèvent de "
+    "« la police municipale »), mais ne les étends pas à un cas voisin qu'elles ne couvrent pas (un autre membre de "
+    "la famille, un autre objet, une autre période). "
+    "À une question fermée (« Puis-je… ? », « Est-ce… ? »), réponds par oui ou par non quand une règle des extraits "
+    "tranche, puis donne cette règle. Ne réponds jamais par un simple « oui » ou « non » sans la règle qui le "
+    "justifie. "
+    "Le silence des extraits ne vaut pas « non » : ne réponds « non » que si un extrait l'énonce (une interdiction, "
+    "une exclusion, une condition non remplie). "
+    f"Si aucun extrait ne traite du cas de la question, écris exactement : « {REFUS} »"
+)
 
 #: Variante « citation d'abord » (voir ``repondre_en_citant``) : les mêmes
 #: règles, mais le modèle recopie la phrase qui tranche avant de répondre.
@@ -90,18 +109,23 @@ def normaliser(texte: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", texte))
 
 
-#: La phrase imposée, et les tournures par lesquelles le modèle dit parfois la
-#: même chose avec ses mots (« n'est pas mentionnée dans les extraits »).
-_REFUS = re.compile(
-    r"je ne trouve pas cette information"
-    r"|\bn(?:e)? (?:sont|est) pas (?:mentionne|indique|precise|specifie|present)"
-    r"|\bne (?:precise|specifie|mentionne|indique|contien|evoque)\w* pas"
-    r"|\baucune information\b|\bpas d information\b"
-)
+#: Seule la phrase imposée par la consigne est un refus. Les tournures comme
+#: « les extraits ne mentionnent pas… » étaient reconnues jusqu'au
+#: 4 décembre 2026 ; avec ministral-3, elles figuraient surtout dans de vraies
+#: réponses (« Non, … car les extraits ne mentionnent pas… »), alors affichées
+#: comme des refus, sans vérification. Une réponse qui ne contient pas la
+#: phrase passe désormais par la vérification, comme toute réponse.
+_REFUS = normaliser(REFUS.removesuffix(" dans les documents."))
+#: La phrase doit venir en tête, à quelques mots près (« Non, je ne trouve
+#: pas… », « Je suis désolé, mais je ne trouve pas… ») : une réponse qui
+#: affirme d'abord (« Non, ce temps ne compte pas… ») et ajoute la phrase
+#: ensuite est une réponse, et se vérifie comme telle.
+MOTS_AVANT_REFUS = 6
 
 
 def est_un_refus(reponse: str) -> bool:
-    return bool(_REFUS.search(normaliser(reponse)))
+    avant, trouve, _ = normaliser(reponse).partition(_REFUS)
+    return bool(trouve) and len(avant.split()) <= MOTS_AVANT_REFUS
 
 
 def messages(question: str, passages: list[Passage], consigne: str = CONSIGNE) -> list[dict[str, str]]:
@@ -383,9 +407,10 @@ def _chercher(cible: list[str], passages: list[Passage]) -> Appui | None:
     return meilleur if meilleur and meilleur.ressemblance >= SEUIL_APPUI else None
 
 
-def demander_citation(recherche: Recherche, reponse: str, modeles: Modeles) -> str:
-    """La phrase des passages que le modèle donne pour justifier sa réponse."""
-    echanges = messages(recherche.question, [p for _, p in recherche.passages]) + [
+def demander_citation(recherche: Recherche, reponse: str, modeles: Modeles, consigne: str = CONSIGNE) -> str:
+    """La phrase des passages que le modèle donne pour justifier sa réponse. L'échange
+    reprend la consigne de la réponse : c'est la suite de la même conversation."""
+    echanges = messages(recherche.question, [p for _, p in recherche.passages], consigne) + [
         {"role": "assistant", "content": reponse},
         {"role": "user", "content": CONSIGNE_APPUI},
     ]
@@ -396,12 +421,184 @@ def demander_citation(recherche: Recherche, reponse: str, modeles: Modeles) -> s
     return citation if isinstance(citation, str) else ""
 
 
-def appuyer(recherche: Recherche, reponse: str, modeles: Modeles) -> tuple[str, Appui | None]:
+def appuyer(
+    recherche: Recherche, reponse: str, modeles: Modeles, consigne: str = CONSIGNE
+) -> tuple[str, Appui | None]:
     """(citation donnée par le modèle, morceau de passage retrouvé ou None)."""
     if not recherche.passages:
         return "", None
-    citation = demander_citation(recherche, reponse, modeles)
+    citation = demander_citation(recherche, reponse, modeles, consigne)
     return citation, localiser(citation, [p for _, p in recherche.passages])
+
+
+# -------------------------------------------------------------- couverture
+# Une phrase retrouvée prouve qu'elle existe, pas qu'elle dise ce qu'affirme
+# la réponse pour le cas posé : « obligatoire uniquement pour la messagerie »
+# ne dit rien du VPN. Avec la prudence « couverture », un échange court et
+# séparé (question, réponse, phrase et titres de la section où elle se
+# trouve : pas les extraits) demande au modèle si la phrase justifie la
+# réponse pour ce cas ; sinon, la réponse est écartée et l'agent reçoit le
+# refus, avec les passages à lire. Les titres disent souvent à qui la phrase
+# s'applique (« Fonction publique territoriale »), quand le passage de 500
+# caractères ne le dit plus.
+
+PRUDENCES = ("non", "appui", "couverture")
+
+#: Une réponse qui dit elle-même que les extraits ne parlent pas de ce qui est
+#: demandé tire sa conclusion de leur silence (« Non, … Les extraits ne
+#: mentionnent pas de report pour les RTT ») : avec la prudence, elle est
+#: écartée comme une réponse sans appui.
+_SILENCE = re.compile(
+    r"\b(extraits?|documents?|textes?|fiches?|regles?|informations?)\b[^.]{0,40}?"
+    r"\b(ne|n')\s?(mentionn|precis|indiqu|evoqu|parl|contien|trait|abord|specifi)\w*\s+(pas|rien|aucun)"
+    r"|\bpas\s+explicitement\b|\baucune\s+mention\b"
+)
+
+
+def avoue_le_silence(reponse: str) -> bool:
+    """Vrai si la réponse dit que les extraits ne parlent pas de ce qui est demandé."""
+    sans_accents = "".join(c for c in unicodedata.normalize("NFD", reponse.casefold())
+                           if unicodedata.category(c) != "Mn")
+    return bool(_SILENCE.search(sans_accents))
+
+
+#: Le juge remplit d'abord ce qu'affirme la réponse et ce que dit la phrase :
+#: sans ces deux champs, il concluait parfois « non » après une raison qui
+#: disait « oui ». Les règles de vérification visent les erreurs qu'il
+#: laissait passer sur les jeux de mise au point : un calcul faux, un « non »
+#: tiré du silence de la phrase, une invitation prise pour une obligation, la
+#: règle d'une autre fonction publique ou d'une autre période.
+CONSIGNE_COUVERTURE = (
+    "Tu vérifies la réponse d'un assistant avant qu'elle soit donnée à un agent public. On te donne la QUESTION, "
+    "la RÉPONSE de l'assistant et la PHRASE des documents qu'il cite pour la justifier, précédée de la SECTION où "
+    "elle se trouve (titre de la fiche, puis titres des parties dont elle relève : ils disent souvent à quelle "
+    "fonction publique, quel statut ou quelle période la PHRASE s'applique). Remplis dans l'ordre :\n"
+    "- « affirmation » : ce que la RÉPONSE affirme, en une phrase courte ;\n"
+    "- « phrase_dit » : ce que la PHRASE dit, et pour quel cas ;\n"
+    "- « justifiee » : « oui » si l'affirmation découle de la PHRASE pour le cas de la QUESTION : la PHRASE "
+    "l'énonce, ou énonce une règle qui inclut ce cas et dont l'affirmation se déduit par une comparaison ou un "
+    "calcul simple (juste). « non » si l'affirmation ajoute un fait ou un chiffre que la PHRASE ne contient pas, "
+    "contredit la PHRASE, applique la PHRASE à un cas voisin qu'elle ne couvre pas (autre personne, autre "
+    "situation, autre période, autre objet), ou répond « non » parce que la PHRASE parle d'autre chose.\n"
+    "Règles de vérification, à appliquer avant de répondre « oui » :\n"
+    "- si l'affirmation contient un calcul ou une comparaison de nombres, de dates ou d'âges, refais-le "
+    "toi-même : s'il est faux, « non » ;\n"
+    "- une affirmation négative (« non », « ne … pas », « aucun », « uniquement », « seulement ») n'est "
+    "justifiée que si la PHRASE énonce elle-même l'interdiction, l'exclusion ou la limite pour ce cas ; "
+    "le silence de la PHRASE ne justifie pas un « non » ;\n"
+    "- une invitation ou une possibilité ne vaut pas une obligation, ni l'inverse ;\n"
+    "- si la QUESTION précise une fonction publique, un statut, une date ou une année, et que la PHRASE vise "
+    "un autre cas ou une autre période, « non »."
+)
+SCHEMA_COUVERTURE = {
+    "type": "object",
+    "properties": {
+        "affirmation": {"type": "string"},
+        "phrase_dit": {"type": "string"},
+        "justifiee": {"type": "string", "enum": ["oui", "non"]},
+    },
+    "required": ["affirmation", "phrase_dit", "justifiee"],
+}
+
+
+def section_citee(index: Index, passage: Passage, decalage: int = 0) -> str:
+    """Les titres dont relève la phrase citée (titre de la fiche › partie ›
+    sous-partie), ``decalage`` caractères après le début du passage ; vide si
+    la position du passage dans son document est inconnue."""
+    texte = index.textes.get(passage.source)
+    if texte is None or passage.debut < 0:
+        return ""
+    # Un passage élargi (option contexte) commence par son fil des titres : son
+    # décalage ne se rapporte plus au document, on prend alors son début.
+    position = passage.debut + decalage if texte[passage.debut : passage.fin] == passage.texte else passage.debut
+    return " › ".join(fil_des_titres(texte, position))
+
+
+def juger_couverture(
+    question: str, reponse: str, phrase: str, modeles: Modeles, section: str = ""
+) -> tuple[bool, str]:
+    """(la phrase citée justifie-t-elle la réponse pour le cas de la question,
+    ce que le juge a lu). Une réponse illisible compte comme « non » : dans le
+    doute, on n'affirme rien."""
+    echanges = [
+        {"role": "system", "content": CONSIGNE_COUVERTURE},
+        {"role": "user", "content": f"QUESTION : {question}\nRÉPONSE : {reponse}\n"
+                                    f"SECTION : {section or '(inconnue)'}\nPHRASE : {phrase}"},
+    ]
+    try:
+        verdict = json.loads(modeles.repondre_json(echanges, SCHEMA_COUVERTURE))
+    except ValueError:
+        return False, ""
+    if not isinstance(verdict, dict):
+        return False, ""
+    lu = " / ".join(v for v in (verdict.get("affirmation"), verdict.get("phrase_dit")) if isinstance(v, str))
+    return verdict.get("justifiee") == "oui", lu
+
+
+def couvre(question: str, reponse: str, phrase: str, modeles: Modeles, section: str = "") -> bool:
+    """Vrai si le modèle juge que la phrase citée justifie la réponse pour le cas de la question."""
+    return juger_couverture(question, reponse, phrase, modeles, section)[0]
+
+
+def motif_d_ecart(prudence: str, reponse: str, appui: Appui | None, couverte: bool = True) -> str:
+    """Pourquoi la prudence écarte une réponse (vide si elle est donnée).
+    ``couverte`` : verdict du juge, avec la prudence « couverture »."""
+    if prudence == "non" or est_un_refus(reponse):
+        return ""
+    if avoue_le_silence(reponse):
+        return "la réponse dit que les extraits n'en parlent pas"
+    if appui is None:
+        return "sans appui"
+    if prudence == "couverture" and not couverte:
+        return "phrase qui ne couvre pas le cas"
+    return ""
+
+
+@dataclass
+class Verification:
+    """Ce qui a été vérifié d'une réponse avant de la donner."""
+
+    citation: str = ""  # la phrase que le modèle dit avoir recopiée
+    appui: Appui | None = None  # où elle a été retrouvée
+    cite: str = ""  # le morceau de passage retrouvé
+    section: str = ""  # les titres dont il relève
+    jugee: bool = False
+    couverte: bool = True
+    lu: str = ""  # ce que le juge a compris de la réponse et de la phrase
+    motif: str = ""  # pourquoi la réponse est écartée ; vide si elle est donnée
+
+
+def verifier(
+    question: str, recherche: Recherche, reponse: str, modeles: Modeles, index: Index, prudence: str = "non",
+    consigne: str = CONSIGNE,
+) -> Verification:
+    """Appui, puis, selon la prudence, juge de couverture et décision de donner
+    ou d'écarter la réponse (voir ``motif_d_ecart``). Un refus n'est pas vérifié."""
+    if prudence not in PRUDENCES:
+        raise ValueError(f"prudence : {prudence!r}, attendu {', '.join(PRUDENCES)}")
+    v = Verification()
+    if est_un_refus(reponse):
+        return v
+    v.citation, v.appui = appuyer(recherche, reponse, modeles, consigne)
+    if v.appui:
+        passage = recherche.passages[v.appui.rang - 1][1]
+        v.cite = " ".join(passage.texte[v.appui.debut : v.appui.fin].split())
+        v.section = section_citee(index, passage, v.appui.debut)
+        if prudence == "couverture" and not motif_d_ecart(prudence, reponse, v.appui):
+            v.jugee = True
+            v.couverte, v.lu = juger_couverture(question, reponse, v.cite, modeles, v.section)
+    v.motif = motif_d_ecart(prudence, reponse, v.appui, v.couverte)
+    return v
+
+
+#: Ce que voit l'agent quand la prudence écarte la réponse du modèle.
+MOTIFS_LISIBLES = {
+    "la réponse dit que les extraits n'en parlent pas":
+        "le modèle a répondu en s'appuyant sur ce que les passages ne disent pas",
+    "sans appui": "aucune phrase des passages n'a pu être rattachée à la réponse du modèle",
+    "phrase qui ne couvre pas le cas":
+        "la phrase citée par le modèle ne dit pas, pour votre cas, ce qu'affirmait sa réponse",
+}
 
 
 # ---------------------------------------------------------------- contrôle

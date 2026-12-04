@@ -42,6 +42,7 @@ from pathlib import Path
 from .index import Index, Passage
 from .ollama import Modeles
 from .reponse import (
+    CONSIGNE,
     appuyer,
     controler,
     est_un_refus,
@@ -145,7 +146,7 @@ class MesureReponses:
 def mesurer_reponses(
     questions: list[dict], index: Index, modeles: Modeles, k: int = 4, appui: bool = True,
     controle: bool = True, contexte: int = 0, journal: Callable[[str], None] | None = None,
-    citation_avant: str = "non",
+    citation_avant: str = "non", consigne: str = CONSIGNE,
 ) -> MesureReponses:
     """Pose chaque question et classe la réponse. ``journal`` reçoit, au fil
     de l'eau, une ligne par question : son verdict, sa durée, la question et
@@ -164,7 +165,7 @@ def mesurer_reponses(
                 pass
             texte, citation_donnee = citee.texte, citee.citation
         else:
-            texte = "".join(repondre(recherche, modeles)).strip()
+            texte = "".join(repondre(recherche, modeles, consigne)).strip()
         mesure.duree_s += time.perf_counter() - depart
         refus = est_un_refus(texte)
         resume = f"{question['id']} : {question['question']} → {texte}"

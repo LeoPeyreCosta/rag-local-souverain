@@ -30,7 +30,7 @@ from .evaluation import (
 )
 from .index import Index
 from .ollama import ClientOllama
-from .reponse import appuyer, avertissement, controler, est_un_refus, rechercher, repondre
+from .reponse import appuyer, avertissement, controler, est_un_refus, lire_consigne, rechercher, repondre
 
 
 def _reglages(args: argparse.Namespace) -> Reglages:
@@ -40,6 +40,13 @@ def _reglages(args: argparse.Namespace) -> Reglages:
     if getattr(args, "index", None):
         reglages.fichier_index = Path(args.index)
     return reglages
+
+
+def _consigne(chemin: Path | None) -> str:
+    try:
+        return lire_consigne(chemin)
+    except (OSError, ValueError) as erreur:
+        sys.exit(f"Consigne illisible : {erreur}")
 
 
 def _client(reglages: Reglages, embeddings: str | None = None) -> ClientOllama:
@@ -87,7 +94,7 @@ def _demander(args: argparse.Namespace) -> None:
     recherche = rechercher(args.question, index, client, reglages.nb_passages, reglages.contexte)
     texte = []
     print()
-    for morceau in repondre(recherche, client):
+    for morceau in repondre(recherche, client, _consigne(reglages.fichier_consigne)):
         texte.append(morceau)
         print(morceau, end="", flush=True)
     print("\n")
@@ -133,6 +140,11 @@ def _evaluer(args: argparse.Namespace) -> None:
     questions = lire_questions(Path(args.questions))
     documents = lire_documents(Path(args.documents_evaluation))
     deplacees = lire_questions(Path(args.deplacees)) if args.deplacees else []
+    fichier_consigne = Path(args.consigne) if args.consigne else reglages.fichier_consigne
+    if fichier_consigne and args.citation_avant != "non":
+        sys.exit("--consigne remplace la consigne du mode habituel (réponse, puis citation) : "
+                 "elle ne s'applique pas avec --citation-avant.")
+    consigne = _consigne(fichier_consigne)
     recherches, reponses, controles = [], [], []
     # Le journal va sur la sortie d'erreur : les tableaux, sur la sortie standard, restent seuls dans
     # un fichier quand on redirige celle-ci (rag-local evaluer ... > resultats.txt).
@@ -152,10 +164,11 @@ def _evaluer(args: argparse.Namespace) -> None:
         if not args.sans_reponses:
             if journal:
                 journal(f"Réponses : {len(questions)} questions, modèle {client.modele_llm}, "
-                        f"contexte {args.contexte} caractères, citation avant la réponse : {args.citation_avant}")
+                        f"contexte {args.contexte} caractères, citation avant la réponse : {args.citation_avant}, "
+                        f"consigne : {fichier_consigne or 'celle du programme'}")
             reponses.append(mesurer_reponses(questions, index, client, reglages.nb_passages,
                                              not args.sans_appui, not args.sans_controle, args.contexte, journal,
-                                             args.citation_avant))
+                                             args.citation_avant, consigne))
     avec = sum(1 for q in questions if q["preuve"])
     print(f"{len(questions)} questions ({avec} avec réponse dans les documents), "
           f"{len(documents)} documents, {len(index.passages)} passages\n")
@@ -228,6 +241,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--citation-avant", choices=["non", "oui", "verifiee"], default="non",
                    help="essai : le modèle recopie la phrase qui tranche avant de répondre ; « verifiee » : il dit "
                         "aussi si elle couvre le cas posé (voir HISTORIQUE.md)")
+    p.add_argument("--consigne", metavar="FICHIER",
+                   help="essai : consigne lue dans un fichier texte, à la place de celle du programme ; elle doit "
+                        "contenir la phrase de refus (défaut : RAG_CONSIGNE)")
     p.add_argument("--hybride", action="store_true",
                    help="essai : mesurer la recherche fusionnée par le sens et par les mots (voir HISTORIQUE.md)")
     p.add_argument("--deplacees", help="questions déplacées : mesurer le contrôle seul (voir corpus/README.md)")

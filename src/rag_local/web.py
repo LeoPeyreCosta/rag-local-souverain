@@ -29,7 +29,7 @@ from .config import Reglages
 from .documents import EXTENSIONS, lire_documents
 from .index import Index
 from .ollama import ClientOllama, Modeles
-from .reponse import appuyer, controler, est_un_refus, rechercher, repondre
+from .reponse import appuyer, controler, est_un_refus, lire_consigne, rechercher, repondre
 
 STATIQUE = Path(__file__).parent / "static"
 TAILLE_MAX = 20 * 1024 * 1024  # octets par fichier déposé
@@ -67,6 +67,7 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
     reglages = reglages or Reglages()
     modeles = modeles or ClientOllama(reglages.ollama_url, reglages.modele_llm, reglages.modele_embeddings)
     etat: dict[str, Index | None] = {"index": Index.charger(reglages.fichier_index)}
+    consigne = lire_consigne(reglages.fichier_consigne)
     indexation = threading.Lock()
 
     application = FastAPI(title="RAG local", docs_url=None, redoc_url=None, openapi_url=None)
@@ -121,7 +122,7 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                     ],
                 })
                 texte = []
-                for morceau in repondre(recherche, modeles):
+                for morceau in repondre(recherche, modeles, consigne):
                     texte.append(morceau)
                     yield _ligne({"type": "texte", "contenu": morceau})
                 reponse = "".join(texte)

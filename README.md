@@ -373,6 +373,9 @@ invente davantage lui aussi),
 ou le fil des titres), `RAG_CONTEXTE` (nombre de caractères que le modèle
 lit autour de chaque passage trouvé ; défaut `0`, le passage seul). Ce sont
 trois essais qui n'ont pas tenu, voir [HISTORIQUE.md](HISTORIQUE.md).
+`RAG_CONSIGNE` (ou `rag-local evaluer --consigne FICHIER`) remplace la
+consigne du programme par celle d'un fichier texte, pour essayer une
+variante sans toucher au code ; elle doit contenir la phrase de refus.
 Changer de modèle d'embeddings impose de réindexer ; le programme le signale.
 
 ## Stack

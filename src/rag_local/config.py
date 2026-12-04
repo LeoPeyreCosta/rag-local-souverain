@@ -39,6 +39,10 @@ class Reglages:
     #: sur les jeux de mise au point, aucune taille n'a fait mieux que le
     #: passage seul, et le modèle invente davantage (voir HISTORIQUE.md).
     contexte: int = field(default_factory=lambda: int(_env("RAG_CONTEXTE", "0")))
+    #: Fichier texte d'une consigne à essayer à la place de celle du
+    #: programme (voir reponse.lire_consigne) ; aucun par défaut.
+    fichier_consigne: Path | None = field(
+        default_factory=lambda: Path(os.environ["RAG_CONSIGNE"]) if os.environ.get("RAG_CONSIGNE") else None)
     #: Nombre de passages donnés au modèle pour répondre.
     nb_passages: int = 4
     taille_passage: int = 500  # caractères

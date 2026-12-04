@@ -23,6 +23,7 @@ import unicodedata
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
+from pathlib import Path
 
 from .documents import avec_fil, elargir
 from .index import Index, Passage
@@ -172,12 +173,26 @@ def elargir_passages(trouves: list[tuple[float, Passage]], index: Index, taille_
     ]
 
 
-def repondre(recherche: Recherche, modeles: Modeles) -> Iterator[str]:
+def lire_consigne(chemin: Path | None) -> str:
+    """La consigne donnée au modèle : ``CONSIGNE``, ou le texte d'un fichier
+    pour essayer une variante sans toucher au code (``RAG_CONSIGNE``,
+    ``evaluer --consigne``). Les retours à la ligne du fichier comptent comme
+    des espaces. Elle doit contenir la phrase de refus, que le programme
+    reconnaît pour compter les refus."""
+    if chemin is None:
+        return CONSIGNE
+    texte = " ".join(Path(chemin).read_text(encoding="utf-8").split())
+    if REFUS not in texte:
+        raise ValueError(f"{chemin} : la consigne doit contenir la phrase de refus « {REFUS} »")
+    return texte
+
+
+def repondre(recherche: Recherche, modeles: Modeles, consigne: str = CONSIGNE) -> Iterator[str]:
     """La réponse, morceau par morceau."""
     if not recherche.passages:
         yield REFUS
         return
-    yield from modeles.repondre(messages(recherche.question, [p for _, p in recherche.passages]))
+    yield from modeles.repondre(messages(recherche.question, [p for _, p in recherche.passages], consigne))
 
 
 # --------------------------------------------------------- citation d'abord

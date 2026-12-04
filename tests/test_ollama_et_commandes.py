@@ -9,7 +9,7 @@ from conftest import ModelesFactices
 from rag_local import __main__ as cli
 from rag_local import ollama
 from rag_local.ollama import ClientOllama
-from rag_local.reponse import REFUS
+from rag_local.reponse import CONSIGNE, REFUS
 
 
 # ------------------------------------------------------------------- Ollama
@@ -188,3 +188,36 @@ def test_evaluer_la_recherche(monkeypatch, tmp_path, documents, capsys):
     assert "| bge-m3 | – | – | 0/1 (0%) |" in sortie  # contrôle : rien à signaler, pas de fausse alerte
     assert "Contrôle seul : 1 questions déplacées" in sortie
     assert "| bge-m3 | 0/1 (0%) | 1/1 (100%) |" in sortie
+
+
+def test_consigne_lue_dans_un_fichier(monkeypatch, tmp_path, documents, capsys):
+    consignes_recues = []
+
+    class ClientQuiNote(ClientFactice):
+        def repondre(self, messages, schema=None):
+            consignes_recues.append(messages[0]["content"])
+            yield from super().repondre(messages, schema)
+
+    monkeypatch.setattr(cli, "ClientOllama", ClientQuiNote)
+    questions = tmp_path / "questions.jsonl"
+    questions.write_text(json.dumps({
+        "id": "q1", "question": "jours de congés annuels", "source": "conges.md",
+        "preuve": "25 jours de congés", "mots_cles": [["25"]],
+    }, ensure_ascii=False) + "\n", encoding="utf-8")
+    consigne = tmp_path / "consigne.txt"
+    consigne.write_text(f"Réponds en une phrase.\nSinon, écris : « {REFUS} »\n", encoding="utf-8")
+    evaluer = ["evaluer", "--questions", str(questions), "--documents-evaluation", str(documents),
+               "--embeddings", "bge-m3", "--sans-appui", "--sans-controle"]
+    cli.main([*evaluer, "--consigne", str(consigne)])
+    assert consignes_recues == [f"Réponds en une phrase. Sinon, écris : « {REFUS} »"]
+    assert f"consigne : {consigne}" in capsys.readouterr().err
+
+    consignes_recues.clear()
+    cli.main(evaluer)  # sans fichier : la consigne du programme
+    assert consignes_recues == [CONSIGNE]
+
+    consigne.write_text("Réponds en une phrase.", encoding="utf-8")  # sans la phrase de refus
+    with pytest.raises(SystemExit, match="phrase de refus"):
+        cli.main([*evaluer, "--consigne", str(consigne)])
+    with pytest.raises(SystemExit, match="ne s'applique pas"):
+        cli.main([*evaluer, "--consigne", str(consigne), "--citation-avant", "oui"])

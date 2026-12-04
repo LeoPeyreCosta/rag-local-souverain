@@ -74,7 +74,7 @@ def test_selection_par_dossier(tmp_path):
 
 
 JEUX_REELS = [("service-public", nom) for nom in ("developpement", "controle", "controle-2", "controle-3")] + [
-    ("fonction-publique", nom) for nom in ("developpement", "controle")]
+    ("fonction-publique", nom) for nom in ("developpement", "controle", "controle-2")]
 
 
 @pytest.mark.parametrize("corpus, nom", JEUX_REELS, ids=lambda v: v)

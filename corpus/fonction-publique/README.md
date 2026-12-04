@@ -2,7 +2,7 @@
 
 205 fiches pratiques de service-public.gouv.fr sur la carrière, la
 rémunération, la santé, le temps de travail et la retraite des agents
-publics, avec deux jeux de questions. Il est six fois plus gros que le
+publics, avec trois jeux de questions. Il est six fois plus gros que le
 corpus `service-public` (37 fiches), qu'il contient tel quel :
 - la recherche doit trouver le bon passage parmi 10 638, au lieu de 1 829 ;
 - beaucoup de fiches se ressemblent, une par fonction publique, sur le
@@ -54,8 +54,9 @@ Les 37 fiches des dossiers N19978 et N431 sont identiques à celles de
 |---|---|
 | `questions/developpement.jsonl` | 158 questions (89 avec réponse, 69 sans), pour la mise au point |
 | `questions/controle.jsonl` | 195 questions (113 avec réponse, 82 sans), mesurées une seule fois, sur une configuration figée |
+| `questions/controle-2.jsonl` | 195 questions (113 avec réponse, 82 sans), écrites après la mesure de `controle.jsonl` (voir plus bas), mesurées une seule fois, sur une configuration figée |
 
-Les deux jeux ont été écrits le 4 décembre 2026, au format du corpus fictif
+Les deux premiers jeux ont été écrits le 4 décembre 2026, au format du corpus fictif
 (voir [`../README.md`](../README.md)). Les fiches ont été réparties en
 quatre groupes :
 - congés, droits syndicaux et discipline ;
@@ -111,3 +112,44 @@ Les décomptes ci-dessus sont ceux d'après la relecture.
 - Une dizaine de questions sans réponse restent limites : la réponse ne se
   tirerait que du silence des fiches, ou en combinant deux fiches. Les
   relecteurs les ont gardées en le signalant.
+
+## Second jeu de contrôle
+
+Une fois `controle.jsonl` mesuré, ses questions étaient vues : un réglage
+fait ensuite pouvait leur être ajusté. `questions/controle-2.jsonl` a donc
+été écrit le même jour, de la même façon : les quatre mêmes groupes de
+fiches, un nouveau rédacteur et un nouveau relecteur par groupe, sans
+accès au code, aux résultats ni aux erreurs des modèles. La consigne
+reprenait ce que la première relecture avait appris :
+- ne demander aucun fait déjà demandé dans les autres jeux du dépôt, que
+  les rédacteurs ont lus pour cela ;
+- ne jamais accepter « pas » seul comme mot-clé d'une réponse « non » ;
+- vérifier qu'aucune autre fiche, d'une autre fonction publique ou de
+  l'autre version d'une règle (2026 ou 2027), ne donne une autre réponse
+  au cas posé.
+
+Le jeu a été écrit pendant que le code qu'il mesure était mis au point sur
+les jeux vus (voir HISTORIQUE.md), et versé avant lui. Les questions n'ont
+pas été lues par celui qui règle le programme avant la mesure. Limite :
+les comptes rendus des rédacteurs, lus pendant la mise au point, citaient
+les sujets de quelques questions sans réponse.
+
+**Relecture**, refaite comme pour le premier jeu (recherches d'absence et
+calculs refaits par le relecteur) :
+- **51 questions corrigées** : surtout des mots-clés trop sévères ou trop
+  permissifs ; une dizaine de questions précisées, parce que le statut,
+  l'employeur, le cadre d'emplois ou une exception changeait la réponse ;
+- **7 questions remplacées** par une question du même type : 5 demandaient
+  un fait déjà demandé dans un autre jeu, 2 avaient une réponse qui se
+  déduisait d'une règle générale d'une autre fiche ;
+- **5 questions retirées** : leur réponse se déduisait d'une liste fermée
+  ou d'une règle générale ;
+- **1 question changée** de « sans réponse » en « avec réponse ».
+
+**Limites.**
+- Quelques fiches se contredisent (le nombre de trimestres accordés par
+  enfant, la date de départ d'une pension de réversion) ; les rédacteurs
+  ont évité d'interroger ces points.
+- Trois questions sans réponse restent limites, signalées par les
+  relecteurs : la réponse ne se tirerait que du silence des fiches ou en
+  combinant deux fiches.

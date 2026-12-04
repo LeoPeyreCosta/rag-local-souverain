@@ -41,6 +41,7 @@ from .reponse import (
     lire_consigne,
     rechercher,
     repondre,
+    sans_gras,
     verifier,
 )
 
@@ -116,12 +117,12 @@ def _demander(args: argparse.Namespace) -> None:
     for morceau in repondre(recherche, client, consigne):
         texte.append(morceau)
         if prudence == "non":
-            print(morceau, end="", flush=True)
+            print(sans_gras(morceau), end="", flush=True)
     reponse = "".join(texte)
     verification = verifier(args.question, recherche, reponse, client, index, prudence, consigne)
     if prudence != "non":
         print("\r" + " " * 42 + "\r", end="")
-        print(REFUS if verification.motif else reponse.strip(), end="")
+        print(REFUS if verification.motif else sans_gras(reponse).strip(), end="")
     print("\n")
     if verification.motif:
         print(f"Réponse du modèle écartée : {MOTIFS_LISIBLES[verification.motif]}. "

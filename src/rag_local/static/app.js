@@ -205,6 +205,22 @@ function texteAppui() {
   return `${intro.textContent} « ${citation.textContent} »${alerte ? ` ${alerte.textContent}` : ""}`;
 }
 
+// Le texte de la réponse, tel que reçu du serveur.
+let texteReponse = "";
+
+// ministral-3 met en gras avec le Markdown (« **deux jours** ») : le gras est
+// rendu par des éléments strong, sans interpréter de HTML ; le reste reste du texte.
+function afficherTexte(zone, texte) {
+  zone.replaceChildren(
+    ...texte.split("**").map((morceau, rang) => {
+      if (rang % 2 === 0 || !morceau) return document.createTextNode(morceau);
+      const gras = document.createElement("strong");
+      gras.textContent = morceau;
+      return gras;
+    }),
+  );
+}
+
 // L'erreur s'affiche à la place de la réponse, pas ailleurs dans la page.
 function erreurReponse(message) {
   const reponse = element("reponse");
@@ -218,6 +234,7 @@ async function poser(question) {
   const reponse = element("reponse");
   element("zone-reponse").hidden = false;
   reponse.textContent = "";
+  texteReponse = "";
   reponse.className = "reponse";
   element("appui").hidden = true;
   element("appui").replaceChildren();
@@ -267,7 +284,8 @@ function traiter(evenement) {
       break;
     case "texte":
       // Le modèle commence souvent par une espace, visible avec white-space: pre-wrap.
-      reponse.textContent += reponse.textContent ? evenement.contenu : evenement.contenu.trimStart();
+      texteReponse += texteReponse ? evenement.contenu : evenement.contenu.trimStart();
+      afficherTexte(reponse, texteReponse);
       break;
     case "verification":
       element("duree").textContent = "Vérification de la réponse…";

@@ -455,6 +455,12 @@ _SILENCE = re.compile(
 )
 
 
+def sans_gras(texte: str) -> str:
+    """Le texte sans les marques de gras du Markdown (« **deux jours** »), que
+    ministral-3 emploie et qu'une console afficherait telles quelles."""
+    return texte.replace("**", "")
+
+
 def avoue_le_silence(reponse: str) -> bool:
     """Vrai si la réponse dit que les extraits ne parlent pas de ce qui est demandé."""
     sans_accents = "".join(c for c in unicodedata.normalize("NFD", reponse.casefold())

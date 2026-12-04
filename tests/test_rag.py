@@ -39,6 +39,7 @@ from rag_local.reponse import (
     rechercher,
     repondre,
     repondre_en_citant,
+    sans_gras,
     section_citee,
 )
 
@@ -413,6 +414,11 @@ def test_section_de_la_phrase_citee(modeles):
     decalage = dernier.texte.index("Cinq")
     assert section_citee(index, dernier, decalage) == "Décès d'un proche › Fonction publique hospitalière"
     assert section_citee(index, Passage("autre.md", "Cinq jours.", [])) == ""  # position inconnue
+
+
+def test_gras_retire_pour_la_console():
+    assert sans_gras("limité à **deux jours** par semaine") == "limité à deux jours par semaine"
+    assert sans_gras("Article 3 * alinéa 2") == "Article 3 * alinéa 2"
 
 
 def test_motif_d_ecart():

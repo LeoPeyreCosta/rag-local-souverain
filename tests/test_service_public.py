@@ -73,19 +73,21 @@ def test_selection_par_dossier(tmp_path):
     assert [p.name for p in sortie.iterdir()] == ["F99-conge-d-essai-dans-la-fonction-publique.md"]
 
 
-CORPUS = RACINE / "corpus" / "service-public"
+JEUX_REELS = [("service-public", nom) for nom in ("developpement", "controle", "controle-2", "controle-3")] + [
+    ("fonction-publique", nom) for nom in ("developpement", "controle")]
 
 
-@pytest.mark.parametrize("nom", ["developpement", "controle", "controle-2", "controle-3"])
-def test_questions_du_corpus_reel(nom):
+@pytest.mark.parametrize("corpus, nom", JEUX_REELS, ids=lambda v: v)
+def test_questions_du_corpus_reel(corpus, nom):
     """Chaque preuve figure, d'un seul tenant, dans un passage de sa fiche."""
-    questions = lire_questions(CORPUS / "questions" / f"{nom}.jsonl")
+    dossier = RACINE / "corpus" / corpus
+    questions = lire_questions(dossier / "questions" / f"{nom}.jsonl")
     assert len({q["id"] for q in questions}) == len(questions)
     for q in questions:
         if q["preuve"] is None:
             assert q["source"] is None and q["mots_cles"] is None
             continue
-        texte = (CORPUS / "documents" / q["source"]).read_text(encoding="utf-8")
+        texte = (dossier / "documents" / q["source"]).read_text(encoding="utf-8")
         assert any(normaliser(q["preuve"]) in normaliser(p) for p in decouper(texte)), q["id"]
         assert q["mots_cles"] and all(q["mots_cles"])
     assert json.dumps(questions, ensure_ascii=False)  # lisible

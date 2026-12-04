@@ -41,7 +41,6 @@ from .reponse import (
     motif_lisible,
     rechercher,
     repondre,
-    reprendre,
     sans_gras,
     verifier,
 )
@@ -120,8 +119,6 @@ def _demander(args: argparse.Namespace) -> None:
         if prudence == "non":
             print(sans_gras(morceau), end="", flush=True)
     reponse = "".join(texte)
-    if prudence != "non":
-        reponse, consigne = reprendre(args.question, recherche, reponse, client, consigne)
     verification = verifier(args.question, recherche, reponse, client, index, prudence, consigne)
     if prudence != "non":
         print("\r" + " " * 42 + "\r", end="")

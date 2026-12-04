@@ -38,7 +38,6 @@ from .reponse import (
     motif_lisible,
     rechercher,
     repondre,
-    reprendre,
     verifier,
 )
 
@@ -142,13 +141,11 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                     texte.append(morceau)
                     if prudence == "non":
                         yield _ligne({"type": "texte", "contenu": morceau})
-                reponse, consigne_reponse = "".join(texte), consigne
-                if prudence != "non":
-                    reponse, consigne_reponse = reprendre(question, recherche, reponse, modeles, consigne)
+                reponse = "".join(texte)
                 refus = est_un_refus(reponse)
                 if not refus:
                     yield _ligne({"type": "verification"})
-                verification = verifier(question, recherche, reponse, modeles, index, prudence, consigne_reponse)
+                verification = verifier(question, recherche, reponse, modeles, index, prudence, consigne)
                 if prudence != "non":
                     yield _ligne({"type": "texte", "contenu": REFUS if verification.motif else reponse})
                 appui = verification.appui

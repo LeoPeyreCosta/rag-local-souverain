@@ -54,7 +54,6 @@ from .reponse import (
     mots_absents,
     normaliser,
     rechercher,
-    reprendre,
     repondre,
     repondre_en_citant,
     section_citee,
@@ -147,7 +146,6 @@ class MesureReponses:
     prudence: str = "non"
     ecartees_justes: int = 0
     ecartees_erronees: int = 0
-    reprises: int = 0  # questions ouvertes dont le « oui » ou le « non » a fait redemander la réponse
     couvertures_jugees: int = 0  # réponses appuyées passées au juge de couverture
     duree_couverture_s: float = 0.0
 
@@ -188,18 +186,9 @@ def mesurer_reponses(
             texte, citation_donnee = citee.texte, citee.citation
         else:
             texte = "".join(repondre(recherche, modeles, consigne)).strip()
-        # Avec la prudence, une question ouverte qui reçoit un « oui » ou un « non » fait redemander la réponse.
-        consigne_reponse, reprise = consigne, False
-        if prudence != "non" and citation_avant == "non":
-            premiere = texte
-            texte, consigne_reponse = reprendre(question["question"], recherche, texte, modeles, consigne)
-            reprise = consigne_reponse != consigne
-            mesure.reprises += reprise
         mesure.duree_s += time.perf_counter() - depart
         refus = est_un_refus(texte)
         resume = f"{question['id']} : {question['question']} → {texte}"
-        if reprise:
-            resume += f" (réponse redemandée ; la première : {premiere})"
         # Ce que vaut la réponse du modèle, avant toute prudence.
         juste = bool(question["preuve"]) and not refus and correspond(texte, question["mots_cles"])
 
@@ -210,7 +199,7 @@ def mesurer_reponses(
                 citation = citation_donnee
                 trouve = localiser(citation, [p for _, p in recherche.passages])
             else:
-                citation, trouve = appuyer(recherche, texte, modeles, consigne_reponse)
+                citation, trouve = appuyer(recherche, texte, modeles, consigne)
             mesure.duree_appui_s += time.perf_counter() - depart
             if trouve:
                 lu = recherche.passages[trouve.rang - 1][1]
@@ -294,9 +283,7 @@ def mesurer_reponses(
                     mesure.appuis.append(f"juste mais non appuyée — {resume} | citation : « {citation} »")
         if journal:
             duree = f"{time.perf_counter() - debut_question:.1f}".replace(".", ",")
-            redemandee = ", réponse redemandée" if reprise else ""
-            journal(f"[{numero:>{largeur}}/{len(questions)}] {question['id']} : {verdict}{etat_appui}{redemandee} "
-                    f"({duree} s)\n"
+            journal(f"[{numero:>{largeur}}/{len(questions)}] {question['id']} : {verdict}{etat_appui} ({duree} s)\n"
                     f"    {_court(question['question'])}\n    → {_court(texte)}")
     return mesure
 
@@ -365,17 +352,16 @@ def tableau_appuis(mesures: list[MesureReponses]) -> str:
 
 
 def tableau_prudence(mesures: list[MesureReponses]) -> str:
-    """Les réponses du modèle écartées par la prudence, montrées comme un refus, et celles redemandées."""
+    """Les réponses du modèle écartées par la prudence, montrées comme un refus."""
     lignes = [
         "| Embeddings | Prudence | Réponses justes écartées | Réponses fausses ou inventées écartées "
-        "| Durée du contrôle de couverture | Réponses redemandées |",
-        "|---|---|---|---|---|---|",
+        "| Durée du contrôle de couverture |",
+        "|---|---|---|---|---|",
     ]
     for m in mesures:
         jugees = m.couvertures_jugees
         duree = f"{m.duree_couverture_s / jugees:.1f} s".replace(".", ",") if jugees else "–"
-        lignes.append(f"| {m.modele} | {m.prudence} | {m.ecartees_justes} | {m.ecartees_erronees} | {duree} "
-                      f"| {m.reprises} |")
+        lignes.append(f"| {m.modele} | {m.prudence} | {m.ecartees_justes} | {m.ecartees_erronees} | {duree} |")
     return "\n".join(lignes)
 
 

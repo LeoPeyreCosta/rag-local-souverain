@@ -15,12 +15,12 @@ seulement.
 **En bref**
 
 - **Résultats de la version actuelle** (mistral-nemo 12B et bge-m3), sur
-  66 questions neuves mesurées une seule fois : **36 réponses justes sur
-  46**, **1 réponse inventée sur 20** questions dont la réponse n'est pas
-  dans les documents, et 8 refus à tort (« je ne trouve pas » alors que la
-  réponse est là). Sur l'ensemble des 204 questions : 129 justes sur 151,
-  2 inventées sur 53. Détail et erreurs restantes :
-  [Résultats](#résultats-de-la-version-actuelle).
+  172 questions neuves, chacune mesurée une seule fois : **72 réponses
+  justes sur 114**, **5 réponses inventées sur 58** questions dont la
+  réponse n'est pas dans les documents, 29 refus à tort (« je ne trouve
+  pas » alors que la réponse est là) et 13 réponses fausses. Les 106
+  dernières, du 4 décembre, sont les plus dures : 36 justes sur 68. Détail
+  et erreurs restantes : [Résultats](#résultats-de-la-version-actuelle).
 - **Mesuré** sur deux corpus : 8 documents fictifs d'une commune et 37
   vraies fiches de service-public.gouv.fr pour les agents publics. Chaque
   jeu de contrôle est versé dans le dépôt avant le changement qu'il mesure.
@@ -28,6 +28,10 @@ seulement.
   inventait 11 réponses sur 20 ; le prix est un modèle qui refuse plus
   souvent. Les versions précédentes et les essais non retenus sont dans
   [HISTORIQUE.md](HISTORIQUE.md).
+- **Dernier essai** : ministral-3 8B avec une consigne renforcée,
+  départagé de mistral-nemo sur les 106 dernières questions neuves. Il
+  répond juste à 52 questions sur 68 au lieu de 36, mais invente 12 fois
+  sur 38 au lieu de 4 : mistral-nemo reste par défaut.
 - **Temps** : environ 1,5 à 2 secondes par question sur une RTX 3080,
   vérification comprise.
 - **Lancer** : `pip install -e .`, `ollama pull mistral-nemo`, `ollama pull
@@ -35,9 +39,10 @@ seulement.
   http://127.0.0.1:8000 et cliquer « Mettre à jour l'index »
   ([Installation](#installation)).
 - **Limites** : questions écrites par l'auteur ; le modèle refuse environ
-  une question sur six dont la réponse est pourtant dans les documents,
+  une question sur quatre dont la réponse est pourtant dans les documents,
   surtout quand il faut appliquer une règle à un cas ; il confond parfois
-  les règles en vigueur et celles de l'an prochain, et bute sur les calculs
+  les règles en vigueur et celles de l'an prochain, et bute sur les calculs ;
+  sur les vraies fiches, la recherche manque souvent le bon passage
   ([Limites](#limites)).
 - **Accessibilité** : page vérifiée au clavier, dans l'arbre
   d'accessibilité et critère RGAA par critère ; ni audit ni essai au lecteur
@@ -152,27 +157,32 @@ documents, permet d'en ajouter et de mettre l'index à jour.
 ## Résultats de la version actuelle
 
 Version mesurée : **mistral-nemo 12B** pour les réponses, **bge-m3** pour
-la recherche (code du commit `8b66640`, 2 décembre 2026), sur une RTX 3080.
-Les versions précédentes et les essais non retenus sont dans
+la recherche (code du commit `8b66640`, 2 décembre 2026, puis `f6f7706`,
+4 décembre, sans changement des réponses), sur une RTX 3080. Les versions
+précédentes et les essais non retenus sont dans
 [HISTORIQUE.md](HISTORIQUE.md).
 
-**Sur les jeux neufs**, versés dans le dépôt avant le dernier changement et
-mesurés une seule fois :
+**Sur les jeux neufs**, versés dans le dépôt avant d'être mesurés, et
+mesurés une seule fois : les deux premiers le 2 décembre, les trois
+suivants le 4 décembre, pour départager deux modèles de langue :
 
 | Jeu | Passage utile transmis | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Appui retrouvé |
 |---|---|---|---|---|---|---|---|
 | Corpus fictif, contrôle 4 (36 questions) | 24/24 | 20/24 | 4 | 0 | 12/12 | 0 | 19/20 |
 | Corpus réel, contrôle (30 questions) | 20/22 | 16/22 | 4 | 2 | 7/8 | 1 | 15/16 |
-| **Total (66 questions)** | **44/46** | **36/46** | **8** | **2** | **19/20** | **1** | **34/36** |
+| Corpus réel, contrôle 2 (36 questions) | 19/26 | 13/26 | 8 | 5 | 10/10 | 0 | 13/13 |
+| Corpus réel, contrôle 3 (30 questions) | 10/18 | 9/18 | 6 | 3 | 10/12 | 2 | 8/9 |
+| Corpus fictif, contrôle 5 (40 questions) | 24/24 | 14/24 | 7 | 3 | 14/16 | 2 | 10/14 |
+| **Total (172 questions)** | **97/114** | **72/114** | **29** | **13** | **53/58** | **5** | **65/72** |
 
-**Sur l'ensemble des 204 questions**, dont 138 ont servi à la mise au point
+**Sur l'ensemble des 310 questions**, dont 138 ont servi à la mise au point
 (chiffres donc plus flatteurs) :
 
 | Corpus | Passage utile transmis | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Appui retrouvé |
 |---|---|---|---|---|---|---|---|
-| Fictif, 8 documents (158 questions) | 117/117 | 102/117 | 15 | 0 | 40/41 | 1 | 96/102 |
-| Réel, 37 fiches (46 questions) | 32/34 | 27/34 | 5 | 2 | 11/12 | 1 | 26/27 |
-| **Total (204 questions)** | **149/151** | **129/151** | **20** | **2** | **51/53** | **2** | **122/129** |
+| Fictif, 8 documents (198 questions) | 141/141 | 116/141 | 22 | 3 | 54/57 | 3 | 106/116 |
+| Réel, 37 fiches (112 questions) | 61/78 | 49/78 | 19 | 10 | 31/34 | 3 | 47/49 |
+| **Total (310 questions)** | **202/219** | **165/219** | **41** | **13** | **85/91** | **6** | **153/165** |
 
 - **Passage utile transmis** : le passage qui contient la réponse est
   parmi les 4 donnés au modèle (questions qui ont leur réponse dans les
@@ -188,10 +198,13 @@ mesurés une seule fois :
 - **Temps** : 0,7 à 1,2 s pour la réponse, 0,7 à 0,9 s pour la phrase
   d'appui, soit environ 1,5 à 2 s par question.
 
-**En résumé** : l'outil invente rarement (2 réponses inventées sur 53
-questions sans réponse), mais refuse trop souvent (20 refus à tort sur 151
-questions qui ont leur réponse) ; la page affiche alors les passages
-consultés, que l'agent peut lire.
+**En résumé** : l'outil invente rarement (5 réponses inventées sur 58
+questions neuves sans réponse), mais refuse trop souvent (29 refus à tort
+sur 114 questions neuves qui ont leur réponse) ; la page affiche alors les
+passages consultés, que l'agent peut lire. Ses 13 réponses fausses, elles,
+ne sont pas signalées. Sur les vraies fiches, la recherche est devenue la
+première limite : pour les questions du dernier jeu, le bon passage n'est
+transmis au modèle que 10 fois sur 18.
 
 ### Erreurs restantes
 
@@ -212,6 +225,9 @@ consultés, que l'agent peut lire.
   hospitalière, 6 jours en donnent 2, la réponse du modèle. L'erreur est
   dans l'annotation ; la question précise depuis « fonctionnaire de
   l'État », et les chiffres ci-dessus la comptent fausse.
+- **Des calculs et des dates** : une nuit d'hôtel de 75 euros, sous un
+  plafond de 90, « remboursée jusqu'à 90 euros » ; un délai de quinze jours
+  redonné tel quel quand la question demande la date.
 - **Une recherche manquée** : « Les jours d'absence pour enfant malade non
   utilisés peuvent-ils être reportés ? » ; la phrase « Aucun report n'est
   possible d'une année sur l'autre » arrive 53e sur 1 829 passages, noyée
@@ -245,7 +261,9 @@ Deux corpus, avec des questions d'agents annotées :
 | `corpus/controle-4/` | 36 (24 / 12) | avant le changement de modèle (`e557ba8`) | **mesuré une fois pour la version actuelle** |
 | `corpus/service-public/questions/developpement.jsonl` | 16 (12 / 4) | avec le corpus réel (`ed1d919`) | mise au point |
 | `corpus/service-public/questions/controle.jsonl` | 30 (22 / 8) | avant le changement de modèle (`ed1d919`) | **mesuré une fois pour la version actuelle** |
-| `corpus/service-public/questions/controle-2.jsonl` | 36 (26 / 10) | avant la correction suivante (`c9dca9d`) | **pas encore mesuré**, gardé pour la prochaine correction retenue |
+| `corpus/service-public/questions/controle-2.jsonl` | 36 (26 / 10) | avant la correction suivante (`c9dca9d`) | **mesuré une fois** (départage du 4 décembre), vu |
+| `corpus/service-public/questions/controle-3.jsonl` | 30 (18 / 12) | avant le départage de deux modèles (`8baa2b1`) | **mesuré une fois** (départage du 4 décembre), vu |
+| `corpus/controle-5/` | 40 (24 / 16) | avant le départage de deux modèles (`8baa2b1`) | **mesuré une fois** (départage du 4 décembre), vu |
 
 La règle : un jeu neuf est versé dans le dépôt avant d'écrire le changement
 qu'il mesure, puis mesuré une seule fois, code gelé. Une fois vu, il ne sert
@@ -270,6 +288,7 @@ Le détail de chaque mesure est dans [HISTORIQUE.md](HISTORIQUE.md).
 | 02/12/2026 | Citation avant la réponse, dans un seul échange | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, 145 réponses justes sur 151 au lieu de 129, mais 21 réponses inventées sur 53 au lieu de 2 ; même avec un champ « la citation couvre-t-elle le cas ? », 19 | non retenu, option de mesure |
 | 02/12/2026 | Recherche hybride (par les mots et par le sens), autres tailles de passages | pas mesuré sur le jeu neuf : sur le corpus réel, bon passage en tête 24 à 27 fois sur 34 en hybride, 22 ou 23 avec des passages de 350 ou 700 caractères, au lieu de 29 | non retenus |
 | 03/12/2026 | ministral-3 8B (Mistral, fin 2025) à la place de mistral-nemo | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, avec une phrase de consigne contre les « oui » ou « non » secs, 144 réponses justes sur 151 au lieu de 129, mais 8 réponses inventées sur 53 au lieu de 2 | non retenu |
+| 04/12/2026 | Consigne renforcée (pas de « oui » ou « non » sec, le silence des extraits ne vaut pas « non ») ; départage de ministral-3 8B avec cette consigne et de mistral-nemo | 106 questions neuves : ministral 52 réponses justes sur 68 au lieu de 36, mais 12 réponses inventées sur 38 au lieu de 4, et 22 erreurs au lieu de 15. Avec mistral-nemo, la consigne renforcée ajoute des refus (jeux vus) | mistral-nemo reste par défaut ; consigne dans `consignes/renforcee.txt` |
 
 ## Accessibilité
 
@@ -420,15 +439,24 @@ serveur équipé de cartes professionnelles, sur devis.
 ## Limites
 
 - **Des refus quand la réponse est là** : avec mistral-nemo, environ une
-  question sur six dont la réponse est dans les documents reçoit « Je ne
-  trouve pas cette information » (8 sur 46 sur les jeux neufs), surtout
-  quand il faut appliquer une règle à un cas. La page montre alors les
-  passages consultés.
-- **Des réponses encore inventées, plus rares** : 2 sur 53 questions sans
-  réponse avec mistral-nemo (22 sur 53 avec mistral 7B). La vérification
-  par citation en signale peu : elle montre la phrase sur laquelle la
-  réponse s'appuie, que l'agent doit lire. Le contrôle des mots et le fil
-  des titres essayés n'ont pas tenu (voir [HISTORIQUE.md](HISTORIQUE.md)).
+  question sur quatre dont la réponse est dans les documents reçoit « Je
+  ne trouve pas cette information » (29 sur 114 sur les jeux neufs),
+  surtout quand il faut appliquer une règle à un cas. La page montre alors
+  les passages consultés.
+- **Des réponses encore inventées, plus rares** : 5 sur 58 questions
+  neuves sans réponse avec mistral-nemo (22 sur 53 avec mistral 7B, 12 sur
+  38 avec ministral-3 8B). La vérification par citation en signale peu :
+  elle montre la phrase sur laquelle la réponse s'appuie, que l'agent doit
+  lire. Le contrôle des mots et le fil des titres essayés n'ont pas tenu
+  (voir [HISTORIQUE.md](HISTORIQUE.md)).
+- **La recherche, sur les vraies fiches** : pour les questions du dernier
+  jeu, le bon passage n'est parmi les 4 transmis que 10 fois sur 18 ; la
+  même règle écrite pour trois fonctions publiques, et pour 2026 puis 2027,
+  multiplie les passages presque identiques.
+- **Le détecteur de refus** reconnaît aussi des tournures (« les extraits
+  ne mentionnent pas ») : une vraie réponse qui en contient une est
+  affichée comme un refus, sans vérification. mistral-nemo n'en produit
+  pas sur les jeux mesurés ; ministral-3 8B, si.
 - **Les dates d'application** : quand une base contient l'ancienne et la
   nouvelle version d'une règle, le modèle peut appliquer la mauvaise ; un
   passage découpé ne dit plus à quelle période il se rapporte.
@@ -437,7 +465,7 @@ serveur équipé de cartes professionnelles, sur devis.
 - **Questions écrites par l'auteur**, sur deux corpus de taille modeste :
   8 documents fictifs et 37 fiches réelles (1 829 passages). Une base plus
   grande aura plus de passages proches à départager.
-- **Deux modèles de langue mesurés**, de 7 et 12 milliards de paramètres ;
+- **Trois modèles de langue mesurés**, de 7 à 12 milliards de paramètres ;
   un plus gros ferait sans doute moins d'erreurs, au prix du temps et de la
   mémoire.
 - **Pas d'authentification ni de droits par document** : outil local pour
@@ -466,6 +494,7 @@ tests/            tests unitaires, API et accessibilité (sans GPU ni Ollama)
 outils/           vérification d'accessibilité dans le navigateur, conversion
                   des fiches de service-public.gouv.fr
 corpus/           documents fictifs, fiches réelles, questions annotées, guide
+consignes/        consigne renforcée, à charger avec RAG_CONSIGNE ou --consigne
 docs/             vos documents (non versionnés)
 ACCESSIBILITE.md  ce qui a été vérifié, critère RGAA par critère, et ce qui reste
 HISTORIQUE.md     mesures des versions précédentes et des essais non retenus

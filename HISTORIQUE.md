@@ -9,6 +9,7 @@ changé depuis.
 
 | Date | Changement | Décision |
 |---|---|---|
+| 4 décembre 2026 | [Consigne renforcée, et départage de mistral-nemo et ministral-3 8B sur 106 questions neuves](#4-décembre-2026--consigne-renforcée-et-départage-sur-106-questions-neuves) | mistral-nemo reste par défaut ; consigne renforcée disponible |
 | 3 décembre 2026 | [ministral-3 8B à la place de mistral-nemo](#3-décembre-2026--ministral-3-8b-à-la-place-de-mistral-nemo) | non retenu |
 | 2 décembre 2026 | [Recherche hybride et taille des passages](#2-décembre-2026--recherche-hybride-et-taille-des-passages) | non retenus |
 | 2 décembre 2026 | [Citation avant la réponse](#2-décembre-2026--citation-avant-la-réponse) | non retenu, disponible pour la mesure |
@@ -18,6 +19,93 @@ changé depuis.
 | 28 novembre 2026 | [Contrôle des mots de la question](#28-novembre-2026--contrôle-des-mots-de-la-question) | non retenu, disponible en option |
 | 26 novembre 2026 | [Vérification par citation, mise au point](#26-novembre-2026--vérification-par-citation) | retenu |
 | 26 novembre 2026 | [bge-m3 à la place de nomic-embed-text ; réponses de mistral 7B](#26-novembre-2026--bge-m3-à-la-place-de-nomic-embed-text) | retenu |
+
+## 4 décembre 2026 : consigne renforcée et départage sur 106 questions neuves
+
+Le 3 décembre, ministral-3 8B répondait juste plus souvent que
+mistral-nemo, mais inventait davantage, et sur des questions déjà vues
+seulement. Deux suites : renforcer la consigne contre ses erreurs, puis
+départager les deux modèles sur des questions que personne n'avait vues.
+
+**Consigne renforcée** ([`consignes/renforcee.txt`](consignes/renforcee.txt)),
+trois ajouts à la consigne du programme :
+
+- appliquer une règle au cas posé, « mais ne les étends pas à un cas voisin
+  qu'elles ne couvrent pas (un autre membre de la famille, un autre objet,
+  une autre période) » ;
+- après un oui ou un non, donner la règle ; jamais de « oui » ou de « non »
+  sec ;
+- « Le silence des extraits ne vaut pas « non » : ne réponds « non » que si
+  un extrait l'énonce (une interdiction, une exclusion, une condition non
+  remplie). »
+
+**Mise au point sur les 204 questions déjà vues** :
+
+| Configuration | Réponses justes (sur 151) | Refus à tort | Réponses fausses | Réponses inventées (sur 53) |
+|---|---|---|---|---|
+| **mistral-nemo, consigne du programme (version actuelle)** | 129 | 20 | **2** | **2** |
+| mistral-nemo, consigne renforcée | 124 | 26 | 1 | 2 |
+| ministral-3 8B, consigne du programme | 136 | 4 | 11 | 7 |
+| ministral-3 8B, « jamais un simple oui ou non » (3 décembre) | 144 | 3 | 4 | 8 |
+| ministral-3 8B, consigne renforcée | **145** | 3 | 3 | 5 |
+
+Les deux mesures du 3 décembre n'ont pas gardé leur journal : elles n'ont
+pas pu être vérifiées pour le défaut de comptage décrit plus bas.
+Avec mistral-nemo, la consigne renforcée ajoute des refus sans retirer
+d'inventions : non retenue pour lui. Avec ministral, elle retire 4 erreurs
+sur 12. Deux configurations figées pour le départage : mistral-nemo avec la
+consigne du programme, ministral-3 8B avec la consigne renforcée.
+
+**Départage sur 106 questions neuves.** Trois jeux écrits pour l'occasion
+par un agent qui ne connaissait pas les erreurs des modèles, versés avant
+toute mesure (`8baa2b1`) et mesurés une seule fois :
+[`corpus/controle-5/`](corpus/controle-5/questions.jsonl) (corpus fictif,
+40 questions),
+[`controle-2.jsonl`](corpus/service-public/questions/controle-2.jsonl) et
+[`controle-3.jsonl`](corpus/service-public/questions/controle-3.jsonl) du
+corpus réel (36 et 30 questions). Les annotations ont été relues avant la
+mesure, une fois les configurations figées.
+
+| Configuration | Réponses justes (sur 68) | Refus à tort | Réponses fausses | Réponses inventées (sur 38) | Erreurs, dont signalées « non vérifiée » | Temps par question |
+|---|---|---|---|---|---|---|
+| **mistral-nemo, consigne du programme** | 36 | 21 | 11 | **4** | **15**, dont 0 | 1,4 à 1,7 s |
+| ministral-3 8B, consigne renforcée | **52** | 6 | 10 | 12 | 22, dont 6 | 1,2 à 1,4 s |
+
+- **Sur les questions qui ont leur réponse, ministral est meilleur** :
+  16 réponses justes de plus, et pas plus de réponses fausses (10 contre
+  11). **Sur les questions sans réponse, mistral-nemo l'est** : 4 réponses
+  inventées sur 38 contre 12. Ce sont, chez ministral, toujours des « non »
+  tirés du silence des documents (« Les personnes inscrites sont-elles
+  prévenues par SMS ? → Non, […] le directeur du CCAS informe uniquement
+  les agents mobilisables par SMS »), malgré la consigne renforcée. Une des
+  12 est défendable (un aménagement qui n'existe qu'à partir de 2027,
+  demandé pour 2026).
+- **Les jeux vus flattent les deux modèles.** mistral-nemo répond juste à
+  85 % des questions vues, 53 % des neuves ; ministral à 96 % et 76 %.
+- **Un défaut de comptage, trouvé en lisant les réponses.** Le programme
+  reconnaît un refus à la phrase imposée, mais aussi à des tournures comme
+  « les extraits ne mentionnent pas ». Cinq réponses de ministral qui en
+  contiennent une ont été comptées comme des refus : quatre « non »
+  argumentés et une réponse juste. Les chiffres ci-dessus les recomptent à
+  la main ; le script de mesure les liste désormais. mistral-nemo n'est pas
+  touché : ses refus reprennent tous la phrase imposée. Le même défaut
+  existe dans la page : une telle réponse s'affiche comme un refus, sans
+  vérification. À corriger avant tout passage à ministral.
+- **Sur le corpus réel, la recherche devient la première limite** : sur les
+  18 questions avec réponse du dernier jeu, le bon passage n'est parmi les
+  4 transmis que 10 fois (19 sur 26 pour l'autre jeu). Aucun modèle ne peut
+  répondre juste à une question dont il ne lit pas la réponse.
+- **Les deux se trompent sur les calculs et les dates** : 90 euros au lieu
+  des 75 dépensés (plafond pris pour le montant), un délai donné sans
+  calculer la date, 110 euros au lieu de 100 pour 40 jours de télétravail.
+
+Décision : **mistral-nemo reste par défaut**, parce qu'il fait moins
+d'erreurs (15 contre 22) et invente trois fois moins quand la réponse
+manque. ministral-3 8B avec la consigne renforcée répond juste bien plus
+souvent : c'est l'autre compromis possible, à choisir en connaissance de
+cause, et après correction du détecteur de refus. Pour le mesurer :
+`LLM_MODEL=ministral-3:8b rag-local evaluer --consigne consignes/renforcee.txt …`.
+Ces trois jeux sont désormais vus.
 
 ## 3 décembre 2026 : ministral-3 8B à la place de mistral-nemo
 

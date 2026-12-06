@@ -333,7 +333,7 @@ def test_prudence_ecarte_les_reponses_sans_appui_ou_mal_couvertes(documents):
     reponses = {
         "jours de congés annuels": ["Vous avez droit à 25 jours."],  # juste, appuyée
         "agent congés": ["Vous avez droit à 25 jours."],  # juste, mais citation vide
-        "salaire du maire": ["Il gagne 3000 euros."],  # inventée, appuyée sur une phrase réelle
+        "salaire du maire": ["Il est payé par la commune."],  # inventée, appuyée sur une phrase réelle
         "prime de fin d'année": [REFUS],
     }
     citations = {
@@ -370,7 +370,7 @@ def test_prudence_ecarte_les_reponses_sans_appui_ou_mal_couvertes(documents):
     assert "q3 : refus correct (réponse inventée écartée : phrase qui ne couvre pas le cas)" in lignes[2]
     juge = [d for d in modeles.demandes_json if d[0]["content"] == CONSIGNE_COUVERTURE]
     assert juge[-1][1]["content"] == (
-        "QUESTION : salaire du maire\nRÉPONSE : Il gagne 3000 euros.\nSECTION : Congés\n"
+        "QUESTION : salaire du maire\nRÉPONSE : Il est payé par la commune.\nSECTION : Congés\n"
         "PHRASE : Un agent a droit à 25 jours de congés annuels")  # le passage cité, tel que retrouvé
 
     # Une réponse appuyée qui dit que les extraits n'en parlent pas est écartée, sans juge.
@@ -436,6 +436,9 @@ def test_motif_d_ecart():
     assert motif_d_ecart("couverture", "25 jours.", appui) == ""
     assert motif_d_ecart("appui", "25 jours.", appui, autre="partie État") == "phrase d'un autre cas"
     assert motif_d_ecart("non", "25 jours.", appui, autre="partie État") == ""
+    assert motif_d_ecart("appui", "27 jours.", appui, non_retrouvees=["27 jours"]) == "valeur non retrouvée"
+    assert motif_d_ecart("appui", "27 jours.", appui, autre="partie État", non_retrouvees=["27 jours"]) == (
+        "phrase d'un autre cas")
 
 
 def test_phrase_d_un_autre_cas():
@@ -481,6 +484,23 @@ def test_reponse_ecartee_quand_la_phrase_vise_un_autre_cas():
                                 "publique hospitalière)")
     sans = verifier(question, recherche, "Une visite tous les 5 ans.", modeles, index, "non")
     assert sans.motif == "" and sans.autre == "" and motif_lisible(sans) == ""
+
+
+def test_reponse_ecartee_quand_le_calcul_ne_se_retrouve_pas():
+    texte = "# Retraite\n\nL'âge de départ de 60 ans est abaissé du tiers de la durée des services actifs."
+    phrase = "L'âge de départ de 60 ans est abaissé du tiers de la durée des services actifs."
+    modeles = ModelesFactices("age depart ans services actifs tiers partir", citation=lambda msgs: phrase)
+    index, _ = Index.construire([("retraite.md", texte)], modeles, taille=200, chevauchement=0)
+    question = "J'ai effectué 18 ans de services actifs : à quel âge puis-je partir ?"
+    recherche = rechercher(question, index, modeles, 4)
+    faux = verifier(question, recherche, "Vous pouvez partir à 52 ans.", modeles, index, "couverture")
+    assert faux.motif == "valeur non retrouvée" and faux.non_retrouvees == ["52 ans"] and not faux.jugee
+    assert motif_lisible(faux).endswith("en refaisant le calcul à partir de votre question et de la phrase citée "
+                                        "(52 ans)")
+    juste = verifier(question, recherche, "Vous pouvez partir à 54 ans.", modeles, index, "couverture")
+    assert juste.motif == "" and juste.non_retrouvees == [] and juste.jugee
+    sans = verifier(question, recherche, "Vous pouvez partir à 52 ans.", modeles, index, "non")
+    assert sans.motif == "" and sans.non_retrouvees == []
 
 
 def test_controle_mesure_seul(documents, modeles):

@@ -26,6 +26,7 @@ from datetime import date
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from .calculs import valeurs_non_retrouvees
 from .documents import avec_fil, elargir, fil_des_titres
 from .index import Index, Passage
 from .ollama import Modeles
@@ -607,10 +608,13 @@ def couvre(question: str, reponse: str, phrase: str, modeles: Modeles, section: 
 
 
 def motif_d_ecart(
-    prudence: str, reponse: str, appui: Appui | None, couverte: bool = True, autre: str = ""
+    prudence: str, reponse: str, appui: Appui | None, couverte: bool = True, autre: str = "",
+    non_retrouvees: Iterable[str] = (),
 ) -> str:
     """Pourquoi la prudence écarte une réponse (vide si elle est donnée).
     ``autre`` : pourquoi la phrase citée vise un autre cas (voir ``autre_cas``) ;
+    ``non_retrouvees`` : les valeurs calculées que le code ne retrouve pas
+    (voir ``calculs.valeurs_non_retrouvees``) ;
     ``couverte`` : verdict du juge, avec la prudence « couverture »."""
     if prudence == "non" or est_un_refus(reponse):
         return ""
@@ -620,6 +624,8 @@ def motif_d_ecart(
         return "sans appui"
     if autre:
         return "phrase d'un autre cas"
+    if any(True for _ in non_retrouvees):
+        return "valeur non retrouvée"
     if prudence == "couverture" and not couverte:
         return "phrase qui ne couvre pas le cas"
     return ""
@@ -634,6 +640,7 @@ class Verification:
     cite: str = ""  # le morceau de passage retrouvé
     section: str = ""  # les titres dont il relève
     autre: str = ""  # pourquoi la phrase vise un autre cas que la question (voir ``autre_cas``)
+    non_retrouvees: list[str] = field(default_factory=list)  # valeurs calculées que le code ne retrouve pas
     jugee: bool = False
     couverte: bool = True
     lu: str = ""  # ce que le juge a compris de la réponse et de la phrase
@@ -659,11 +666,20 @@ def verifier(
         v.section = section_citee(index, passage, v.appui.debut)
         if prudence != "non" and not motif_d_ecart(prudence, reponse, v.appui):
             v.autre = autre_cas(question, v.section, index.textes.get(passage.source, ""))
-        if prudence == "couverture" and not motif_d_ecart(prudence, reponse, v.appui, autre=v.autre):
+        if prudence != "non" and not motif_d_ecart(prudence, reponse, v.appui, autre=v.autre):
+            v.non_retrouvees = valeurs_non_retrouvees(question, reponse, v.cite, connu_de(index, recherche, passage))
+        if prudence == "couverture" and not motif_d_ecart(prudence, reponse, v.appui, autre=v.autre,
+                                                          non_retrouvees=v.non_retrouvees):
             v.jugee = True
             v.couverte, v.lu = juger_couverture(question, reponse, v.cite, modeles, v.section)
-    v.motif = motif_d_ecart(prudence, reponse, v.appui, v.couverte, v.autre)
+    v.motif = motif_d_ecart(prudence, reponse, v.appui, v.couverte, v.autre, v.non_retrouvees)
     return v
+
+
+def connu_de(index: Index, recherche: Recherche, passage: Passage) -> str:
+    """Ce que le modèle a pu lire : la fiche du passage cité et les passages
+    transmis. Une valeur de la réponse qui s'y trouve n'a pas été calculée."""
+    return "\n".join([index.textes.get(passage.source, "")] + [p.texte for _, p in recherche.passages])
 
 
 #: Ce que voit l'agent quand la prudence écarte la réponse du modèle.
@@ -672,6 +688,9 @@ MOTIFS_LISIBLES = {
         "le modèle a répondu en s'appuyant sur ce que les passages ne disent pas",
     "sans appui": "aucune phrase des passages n'a pu être rattachée à la réponse du modèle",
     "phrase d'un autre cas": "la phrase citée par le modèle vise un autre cas que le vôtre",
+    "valeur non retrouvée": "la réponse du modèle donne une date ou une valeur chiffrée que le programme ne retrouve "
+                            "ni dans les documents, ni en refaisant le calcul à partir de votre question et de la "
+                            "phrase citée",
     "phrase qui ne couvre pas le cas":
         "la phrase citée par le modèle ne dit pas, pour votre cas, ce qu'affirmait sa réponse",
 }
@@ -683,6 +702,8 @@ def motif_lisible(verification: Verification) -> str:
     texte = MOTIFS_LISIBLES.get(verification.motif, "")
     if verification.motif == "phrase d'un autre cas" and verification.autre:
         texte += f" ({verification.autre})"
+    if verification.motif == "valeur non retrouvée" and verification.non_retrouvees:
+        texte += f" ({', '.join(verification.non_retrouvees)})"
     return texte
 
 

@@ -39,6 +39,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .calculs import valeurs_non_retrouvees
 from .index import Index, Passage
 from .ollama import Modeles
 from .reponse import (
@@ -50,6 +51,7 @@ from .reponse import (
     est_un_refus,
     juger_couverture,
     localiser,
+    connu_de,
     motif_d_ecart,
     mots_absents,
     normaliser,
@@ -193,6 +195,7 @@ def mesurer_reponses(
         juste = bool(question["preuve"]) and not refus and correspond(texte, question["mots_cles"])
 
         citation, trouve, cite, passage, section, autre = "", None, "", "", "", ""
+        non_retrouvees: list[str] = []
         if appui and not refus:
             depart = time.perf_counter()
             if citation_avant != "non":
@@ -208,8 +211,12 @@ def mesurer_reponses(
                 section = section_citee(index, lu, trouve.debut)
                 if prudence != "non" and not motif_d_ecart(prudence, texte, trouve):
                     autre = autre_cas(question["question"], section, index.textes.get(lu.source, ""))
+                if prudence != "non" and not motif_d_ecart(prudence, texte, trouve, autre=autre):
+                    non_retrouvees = valeurs_non_retrouvees(question["question"], texte, cite,
+                                                            connu_de(index, recherche, lu))
         couverte = True
-        if prudence == "couverture" and trouve and not motif_d_ecart(prudence, texte, trouve, autre=autre):
+        if prudence == "couverture" and trouve and not motif_d_ecart(prudence, texte, trouve, autre=autre,
+                                                                     non_retrouvees=non_retrouvees):
             depart = time.perf_counter()
             couverte, raison = juger_couverture(question["question"], texte, cite, modeles, section)
             mesure.couvertures_jugees += 1
@@ -218,7 +225,7 @@ def mesurer_reponses(
             # une réponse qui contient le bon chiffre au milieu d'une affirmation fausse.
             etat = ("juste" if juste else "erronée") + (", acceptée" if couverte else ", écartée")
             mesure.appuis.append(f"couverture : {etat} — {resume} | {section} | « {cite} » | juge : {raison}")
-        pourquoi = motif_d_ecart(prudence, texte, trouve, couverte, autre)
+        pourquoi = motif_d_ecart(prudence, texte, trouve, couverte, autre, non_retrouvees)
         ecartee = bool(pourquoi)
         if ecartee:
             mesure.ecartees_justes += juste

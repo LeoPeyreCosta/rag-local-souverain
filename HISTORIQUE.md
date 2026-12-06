@@ -9,7 +9,8 @@ changé depuis.
 
 | Date | Changement | Décision |
 |---|---|---|
-| 6 décembre 2026 | [Contrôle des valeurs, comparaisons données au juge, troisième jeu de contrôle](#6-décembre-2026--contrôle-des-valeurs-comparaisons-données-au-juge-troisième-jeu-de-contrôle) | contrôle des valeurs retenu ; comparaisons au juge non retenues |
+| 6 décembre 2026 (soir) | [Relecture indépendante des chiffres publiés](#6-décembre-2026-soir--relecture-indépendante-des-chiffres-publiés) | temps par question corrigé, règle des jeux neufs précisée |
+| 4 au 6 décembre 2026 | [Contrôle des valeurs, comparaisons données au juge, troisième jeu de contrôle](#4-au-6-décembre-2026--contrôle-des-valeurs-comparaisons-données-au-juge-troisième-jeu-de-contrôle) | contrôle des valeurs retenu ; comparaisons au juge non retenues |
 | 4 décembre 2026 | [Phrase d'un autre cas, réponse redemandée, second jeu de contrôle](#4-décembre-2026-fin--phrase-dun-autre-cas-réponse-redemandée-second-jeu-de-contrôle) | garde-fou « autre cas » retenu ; réponse redemandée non retenue |
 | 4 décembre 2026 | [ministral-3 8B, détecteur de refus strict, corpus élargi, prudence](#4-décembre-2026-suite--ministral-3-8b-détecteur-de-refus-strict-corpus-élargi-prudence) | ministral-3 8B et prudence « couverture » par défaut |
 | 4 décembre 2026 | [Consigne renforcée, et départage de mistral-nemo et ministral-3 8B sur 106 questions neuves](#4-décembre-2026--consigne-renforcée-et-départage-sur-106-questions-neuves) | mistral-nemo reste par défaut ; consigne renforcée disponible |
@@ -23,7 +24,52 @@ changé depuis.
 | 26 novembre 2026 | [Vérification par citation, mise au point](#26-novembre-2026--vérification-par-citation) | retenu |
 | 26 novembre 2026 | [bge-m3 à la place de nomic-embed-text ; réponses de mistral 7B](#26-novembre-2026--bge-m3-à-la-place-de-nomic-embed-text) | retenu |
 
-## 6 décembre 2026 : contrôle des valeurs, comparaisons données au juge, troisième jeu de contrôle
+## 6 décembre 2026 (soir) : relecture indépendante des chiffres publiés
+
+Deux relecteurs sans contexte, qui ne connaissaient ni les conclusions ni
+les corrections attendues, ont comparé chaque chiffre du README à ses
+sources : fichiers de mesure, relectures à la main, historique git. Les
+tableaux de résultats et les relectures concordent cellule par cellule.
+Corrigé :
+
+- **Le temps par question était surestimé d'environ 50 % avec la
+  prudence.** La colonne additionnait trois moyennes calculées sur des
+  nombres de questions différents : la réponse sur toutes les questions, la
+  phrase d'appui sur les réponses vérifiées, le juge sur les réponses
+  jugées. Les journaux de mesure, question par question, donnent 1,4 à
+  1,5 s sans prudence et 1,9 à 2,0 s avec, au lieu de 1,5 à 1,7 s et 2,8 à
+  3,1 s. Les tableaux de ce fichier et du README sont corrigés, et
+  `rag-local evaluer` affiche désormais la durée totale moyenne par
+  question.
+- **« Versé avant le changement qu'il mesure »** : chaque jeu a bien été
+  versé avant le commit du changement, et ses rédacteurs ne voyaient ni le
+  code ni les résultats ; mais le changement était souvent mis au point en
+  même temps sur les jeux vus. La prudence a tourné sur les jeux vus vingt
+  minutes avant le commit de fp-c ; le garde-fou « autre cas » et le
+  contrôle des valeurs existaient au banc d'essai avant fp-c2 et fp-c3. La
+  règle du README est réécrite dans ces termes.
+- **Les reformulations d'une passe à l'autre** : 51 réponses sur 197 entre
+  deux passes de fp-c3, mais 7 entre deux autres. Le README en tirait « une
+  réponse sur quatre » en général.
+- Plus petits : aux 19 questions de fp-c3 où une donnée manque, la version
+  précédente n'avait rien inventé (une réponse que les mots-clés comptent
+  inventée est relue fausse) ; le total de 11 erreurs de la réponse
+  redemandée comprend 2 erreurs disparues d'une passe à l'autre ;
+  « l'outil répond à une question sur quatre » devient « répond juste » ;
+  la recherche en Python pur prend 0,5 s sur 10 638 passages, désormais
+  dit ; l'exemple du README a été reposé à la version actuelle (mêmes
+  réponses), sans ses durées, qui ne venaient d'aucune mesure conservée ;
+  l'audit d'accessibilité date du 27 novembre et n'a pas été repassé depuis
+  le changement de la page du 4 décembre.
+- La section suivante est datée du 4 au 6 décembre : les comparaisons
+  données au juge et le contrôle des valeurs ont été essayés au banc dès le
+  4.
+
+Restent vérifiables seulement ici, faute de fichiers de mesure conservés :
+les chiffres des mesures du 26 novembre au 2 décembre. Deux durées
+anciennes du README (0,01 s contre 0,2 s), sans source, en sont retirées.
+
+## 4 au 6 décembre 2026 : contrôle des valeurs, comparaisons données au juge, troisième jeu de contrôle
 
 Sur fp-c2, 7 des 10 erreurs relues étaient des calculs, des dates ou des
 comparaisons : 60 ans moins le tiers de 18 ans donnés « 52 ans », un délai
@@ -91,9 +137,9 @@ version précédente a été mesurée avec son propre code (celui de
 
 | Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs | Temps par question |
 |---|---|---|---|---|---|---|---|
-| ministral-3 8B sans prudence | 67/115 | 13 | 35 | 56/82 | 26 | 61 | 1,7 s |
-| prudence publiée (`82b9e80`) | 29/115 | 79 | 7 | 78/82 | 4 | 11 | 3,1 s |
-| **+ contrôle des valeurs (`8860a7b`)** | **32/115** | 75 | **8** | **80/82** | **2** | **10** | 2,9 s |
+| ministral-3 8B sans prudence | 67/115 | 13 | 35 | 56/82 | 26 | 61 | 1,5 s |
+| prudence publiée (`82b9e80`) | 29/115 | 79 | 7 | 78/82 | 4 | 11 | 2,0 s |
+| **+ contrôle des valeurs (`8860a7b`)** | **32/115** | 75 | **8** | **80/82** | **2** | **10** | 1,9 s |
 
 **Relues une à une**, fiche à l'appui (calculs et dates refaits) :
 
@@ -228,10 +274,10 @@ redemandée (commit `5711ee5`).
 
 | Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs | Temps par question |
 |---|---|---|---|---|---|---|---|
-| ministral-3 8B sans prudence | 74/113 | 10 | 29 | 53/82 | 29 | 58 | 1,5 s |
-| prudence publiée (code de `7875b94`) | 44/113 | 61 | 8 | 78/82 | 4 | 12 | 2,8 s |
-| + phrase d'un autre cas, réponse redemandée (`5711ee5`) | 43/113 | 63 | 7 | 78/82 | 4 | 11 | 2,9 s |
-| **+ phrase d'un autre cas seule** | **42/113** | 64 | **7** | **79/82** | **3** | **10** | 2,8 s |
+| ministral-3 8B sans prudence | 74/113 | 10 | 29 | 53/82 | 29 | 58 | 1,4 s |
+| prudence publiée (code de `7875b94`) | 44/113 | 61 | 8 | 78/82 | 4 | 12 | 2,0 s |
+| + phrase d'un autre cas, réponse redemandée (`5711ee5`) | 43/113 | 63 | 7 | 78/82 | 4 | 11 | 2,0 s |
+| **+ phrase d'un autre cas seule** | **42/113** | 64 | **7** | **79/82** | **3** | **10** | 2,0 s |
 
 La dernière ligne n'est pas une passe de plus : le garde-fou, qui n'appelle
 pas le modèle, a été appliqué aux réponses de la passe « prudence
@@ -413,8 +459,8 @@ fait déterministe d'une passe à l'autre) :
 
 | Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs | Temps par question |
 |---|---|---|---|---|---|---|---|
-| ministral-3 8B sans prudence | 79/113 | 13 | 21 | 50/82 | 32 | 53 | 1,5 s |
-| **ministral-3 8B, prudence « couverture »** | **45/113** | 66 | **2** | **80/82** | **2** | **4** | 2,8 s |
+| ministral-3 8B sans prudence | 79/113 | 13 | 21 | 50/82 | 32 | 53 | 1,4 s |
+| **ministral-3 8B, prudence « couverture »** | **45/113** | 66 | **2** | **80/82** | **2** | **4** | 2,0 s |
 
 La prudence a écarté 34 réponses comptées justes et 49 réponses fausses ou
 inventées ; elle a laissé afficher 49 réponses. Relues une à une, fiche à
@@ -451,7 +497,8 @@ questions sur 113 (en tête 50 fois).
 (151 au lieu de 197 sur 219) et 64 refus à tort au lieu de 10 ; sur fp-dev,
 42 réponses justes au lieu de 63 sur 89. Chaque refus montre les passages
 lus, où la réponse se trouve souvent. Le juge ajoute environ 1,1 à 1,3 s
-par réponse : 1,8 à 2,8 s par question au lieu de 0,9 à 1,5 s.
+par réponse jugée : 1,4 à 1,8 s par question au lieu de 0,8 à 1,1 s selon
+les jeux (moyennes des journaux, corrigées le 6 décembre).
 
 **Un comptage indulgent.** Les réponses sont notées par mots-clés : une
 réponse qui contient le bon chiffre dans une affirmation fausse peut être

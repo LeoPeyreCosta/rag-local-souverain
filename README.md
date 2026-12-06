@@ -619,20 +619,23 @@ serveur équipé de cartes professionnelles, sur devis.
 
 ## Limites
 
-- **Pas encore zéro erreur** : sur le dernier jeu neuf, 10 des 52
-  réponses affichées sont fausses ou inventées, relecture faite, surtout
-  des calculs, des dates et des comparaisons (voir les
-  [erreurs restantes](#erreurs-restantes)). La phrase d'appui et les
-  passages affichés sont là pour que l'agent vérifie avant de s'en servir.
-- **Beaucoup de refus quand la réponse est là** : avec la prudence, 64
-  questions sur 113 qui ont leur réponse reçoivent « Je ne trouve pas cette
-  information » ; pour 31 d'entre elles, le modèle avait répondu juste
-  (comptage automatique) et la prudence a écarté sa réponse. La page montre
-  alors la raison et les passages lus, où la réponse se trouve souvent.
+- **Pas encore zéro erreur** : sur le dernier jeu neuf (fp-c3, centré sur
+  les calculs), 9 des 42 réponses affichées sont fausses ou inventées,
+  relecture faite, dont 6 calculs ou dates (voir les
+  [erreurs restantes](#erreurs-restantes)) ; sur les deux jeux neufs
+  précédents, 5 et 10. La phrase d'appui et les passages affichés sont là
+  pour que l'agent vérifie avant de s'en servir.
+- **Beaucoup de refus quand la réponse est là** : avec la prudence, 75
+  questions sur 115 qui ont leur réponse reçoivent « Je ne trouve pas cette
+  information » sur le dernier jeu neuf ; pour 36 d'entre elles, le modèle
+  avait répondu juste (comptage automatique) et la prudence a écarté sa
+  réponse. La page montre alors la raison et les passages lus, où la
+  réponse se trouve souvent.
 - **La recherche, sur les vraies fiches** : sur le dernier jeu neuf, le
-  passage qui contient la réponse n'est parmi les 4 transmis que pour 90
-  questions sur 113 ; la même règle écrite pour trois fonctions publiques, et pour 2026
-  puis 2027, multiplie les passages presque identiques.
+  passage qui contient la réponse n'est parmi les 4 transmis que pour 75
+  questions sur 115 (90 et 83 sur 113 sur les deux précédents) ; la même
+  règle écrite pour trois fonctions publiques, et pour 2026 puis 2027,
+  multiplie les passages presque identiques.
 - **Le juge est le même petit modèle** : il écarte des réponses justes, en
   laisse passer quelques fausses, et ses verdicts varient un peu d'une
   passe à l'autre, malgré une température nulle.
@@ -645,12 +648,17 @@ serveur équipé de cartes professionnelles, sur devis.
   passage découpé ne dit plus à quelle période il se rapporte.
 - **Calculs** fragiles : un plafond appliqué quand il ne joue pas, une
   multiplication fausse, une date mal comptée, une comparaison inversée
-  (5 mois « supérieurs à 6 mois ») ; le juge les refait mal. Ce sont
-  aujourd'hui la plupart des erreurs restantes.
-- **Des jeux de 195 questions** : d'un jeu neuf à l'autre, écrits de la
-  même façon, la même version passe de 5 à 12 erreurs relues. Les chiffres
-  valent à quelques erreurs près, et un gain de deux ou trois erreurs ne
-  se lit pas sur un seul jeu.
+  (5 mois « supérieurs à 6 mois ») ; le juge les refait mal. Le contrôle
+  des valeurs n'écarte qu'une valeur qu'aucun calcul simple ne redonne : un
+  raisonnement faux fait avec les bons nombres passe (le début du 19e mois
+  donné « 1er avril » au lieu du 1er mars). Ce sont aujourd'hui la plupart
+  des erreurs restantes.
+- **Des jeux d'environ 200 questions** : d'un jeu neuf à l'autre, écrits de
+  la même façon, la même version passe de 5 à 12 erreurs relues ; sur un
+  même jeu, d'une passe à l'autre, le modèle reformule une réponse sur
+  quatre (51 sur 197 sur fp-c3), malgré une température nulle. Les
+  chiffres valent à quelques erreurs près, et un gain de deux ou trois
+  erreurs ne se lit pas sur une seule passe.
 - **Questions écrites pour le projet**, pas par des agents en situation :
   8 documents fictifs, et 205 fiches réelles (10 638 passages) dont les
   règles se ressemblent d'une fonction publique à l'autre. Une base

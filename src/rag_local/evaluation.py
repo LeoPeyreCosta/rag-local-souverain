@@ -129,7 +129,8 @@ class MesureReponses:
     sans_reponse: int = 0
     refus_corrects: int = 0
     inventees: int = 0
-    duree_s: float = 0.0
+    duree_s: float = 0.0  # recherche et réponse
+    duree_totale_s: float = 0.0  # de la question posée à la fin des contrôles
     erreurs: list[str] = field(default_factory=list)
     preuves_lues: int = 0  # questions avec réponse dont la preuve est dans ce que lit le modèle
     # appui (mesuré si ``appui`` est vrai)
@@ -288,8 +289,10 @@ def mesurer_reponses(
                 mesure.erronees_signalees += not juste
                 if juste:
                     mesure.appuis.append(f"juste mais non appuyée — {resume} | citation : « {citation} »")
+        ecoule = time.perf_counter() - debut_question
+        mesure.duree_totale_s += ecoule
         if journal:
-            duree = f"{time.perf_counter() - debut_question:.1f}".replace(".", ",")
+            duree = f"{ecoule:.1f}".replace(".", ",")
             journal(f"[{numero:>{largeur}}/{len(questions)}] {question['id']} : {verdict}{etat_appui} ({duree} s)\n"
                     f"    {_court(question['question'])}\n    → {_court(texte)}")
     return mesure
@@ -326,19 +329,28 @@ def tableau_recherche(mesures: list[MesureRecherche], k: int = 4) -> str:
 
 
 def tableau_reponses(mesures: list[MesureReponses]) -> str:
+    """Le tableau des réponses, puis la durée totale moyenne par question. Les
+    durées des tableaux suivants (vérification, contrôle de couverture) sont
+    des moyennes sur les seules réponses vérifiées ou jugées : les additionner
+    ne donne pas la durée d'une question."""
     lignes = [
         "| Embeddings | Réponses justes | Refus à tort | Réponses fausses | Refus corrects (sans réponse) "
-        "| Réponses inventées | Durée par question |",
+        "| Réponses inventées | Recherche et réponse, par question |",
         "|---|---|---|---|---|---|---|",
     ]
+    totaux = []
     for m in mesures:
         total = m.avec_reponse + m.sans_reponse
+        if not total:
+            continue
         lignes.append(
             f"| {m.modele} | {_part(m.justes, m.avec_reponse)} | {m.refus_a_tort} | {m.fausses} "
             f"| {_part(m.refus_corrects, m.sans_reponse)} | {m.inventees} "
-            f"| {m.duree_s / total:.1f} s |".replace(".", ",") if total else ""
+            f"| {m.duree_s / total:.1f} s |".replace(".", ",")
         )
-    return "\n".join(lignes)
+        totaux.append(f"Durée totale par question ({m.modele}), contrôles compris : "
+                      f"{m.duree_totale_s / total:.1f} s".replace(".", ","))
+    return "\n".join(lignes + [""] + totaux) if totaux else "\n".join(lignes)
 
 
 def tableau_appuis(mesures: list[MesureReponses]) -> str:

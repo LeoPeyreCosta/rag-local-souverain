@@ -15,6 +15,7 @@ from rag_local.evaluation import (
     tableau_controle,
     tableau_controle_seul,
     tableau_prudence,
+    tableau_reponses,
 )
 from rag_local.index import Index, Passage
 from rag_local.reponse import (
@@ -316,6 +317,10 @@ def test_mesures_de_recherche_et_de_reponse(documents):
     assert (mesure.erronees_alertees, mesure.justes_alertees) == (1, 0)
     assert any(a.startswith("contrôle : erronée, signalée (absents : salaire, maire) — q5") for a in mesure.appuis)
     assert "| faux | 1/2 (50%) | 2/2 (100%) | 0/1 (0%) |" in tableau_controle([mesure])
+    # La durée totale couvre toute la question : au moins la recherche et la réponse, plus les contrôles.
+    assert mesure.duree_totale_s >= mesure.duree_s + mesure.duree_appui_s
+    mesure.duree_s, mesure.duree_totale_s = 0.3, 2.0  # 5 questions
+    assert "Durée totale par question (faux), contrôles compris : 0,4 s" in tableau_reponses([mesure])
     assert len(modeles.demandes_json) == 4  # 3 citations, 1 contrôle
     sans_controle = mesurer_reponses(questions, index, modeles, k=1, controle=False)
     assert sans_controle.controlees == 0 and sans_controle.erronees_signalees == 1

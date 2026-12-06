@@ -9,6 +9,7 @@ changé depuis.
 
 | Date | Changement | Décision |
 |---|---|---|
+| 6 décembre 2026 | [Contrôle des valeurs, comparaisons données au juge, troisième jeu de contrôle](#6-décembre-2026--contrôle-des-valeurs-comparaisons-données-au-juge-troisième-jeu-de-contrôle) | contrôle des valeurs retenu ; comparaisons au juge non retenues |
 | 4 décembre 2026 | [Phrase d'un autre cas, réponse redemandée, second jeu de contrôle](#4-décembre-2026-fin--phrase-dun-autre-cas-réponse-redemandée-second-jeu-de-contrôle) | garde-fou « autre cas » retenu ; réponse redemandée non retenue |
 | 4 décembre 2026 | [ministral-3 8B, détecteur de refus strict, corpus élargi, prudence](#4-décembre-2026-suite--ministral-3-8b-détecteur-de-refus-strict-corpus-élargi-prudence) | ministral-3 8B et prudence « couverture » par défaut |
 | 4 décembre 2026 | [Consigne renforcée, et départage de mistral-nemo et ministral-3 8B sur 106 questions neuves](#4-décembre-2026--consigne-renforcée-et-départage-sur-106-questions-neuves) | mistral-nemo reste par défaut ; consigne renforcée disponible |
@@ -21,6 +22,141 @@ changé depuis.
 | 28 novembre 2026 | [Contrôle des mots de la question](#28-novembre-2026--contrôle-des-mots-de-la-question) | non retenu, disponible en option |
 | 26 novembre 2026 | [Vérification par citation, mise au point](#26-novembre-2026--vérification-par-citation) | retenu |
 | 26 novembre 2026 | [bge-m3 à la place de nomic-embed-text ; réponses de mistral 7B](#26-novembre-2026--bge-m3-à-la-place-de-nomic-embed-text) | retenu |
+
+## 6 décembre 2026 : contrôle des valeurs, comparaisons données au juge, troisième jeu de contrôle
+
+Sur fp-c2, 7 des 10 erreurs relues étaient des calculs, des dates ou des
+comparaisons : 60 ans moins le tiers de 18 ans donnés « 52 ans », un délai
+de 8 semaines traduit en une date qui ne vaut que pour une naissance le 30
+novembre, 5 mois d'ancienneté comptés « supérieurs à 6 mois ». Le juge,
+le même modèle que celui qui répond, refait mal ces calculs. L'idée : les
+refaire par le code, sans modèle.
+
+**Troisième jeu de contrôle** `fp-c3`
+([`corpus/fonction-publique/README.md`](corpus/fonction-publique/README.md#troisième-jeu-de-contrôle)) :
+197 questions (115 avec réponse, 82 sans) sur les mêmes 205 fiches,
+écrites et relues comme les deux premiers, avec une part imposée de
+calculs : 57 questions demandent un calcul, une date à calculer ou une
+comparaison à un seuil, et 19 questions sans réponse un calcul dont une
+donnée manque aux fiches. Versé dans le dépôt (`267af6f`) avant le code
+qu'il mesure.
+
+**Contrôle des valeurs** (`rag_local/calculs.py`, sans modèle). Une date
+ou une valeur chiffrée suivie d'une unité (« 52 ans », « 26 janvier
+2027 », « 75 % ») qui ne figure ni dans la question ni dans les documents
+lus (la fiche citée et les passages transmis) a été calculée par le
+modèle. Le code essaie de la retrouver à partir des nombres et des dates
+de la question et de la phrase citée : une ou deux opérations (avec les
+fractions, les pourcentages, « la moitié », « le tiers »), une date plus
+ou moins une durée, le premier jour du mois suivant, le début ou la fin
+d'un mois, à un jour près (« avant le », « au plus tard le »). Un mois sans
+jour (« mars 2024 ») ne se décale que de mois ou d'années entiers. S'il
+n'y arrive pas, la réponse est écartée (« valeur non retrouvée ») et la
+page dit quelle valeur. Le contrôle passe après le garde-fou « autre cas »
+et avant le juge, dans les prudences « appui » et « couverture ».
+
+**Mise au point sur les jeux vus**, au banc d'essai (réponses recueillies
+une fois, puis contrôles rejoués), sur les réponses que la prudence
+publiée accepte (vus, fp-dev, fp-c et fp-c2) :
+
+| Variante | Réponses justes acceptées | Erreurs acceptées |
+|---|---|---|
+| prudence publiée (juge v4) | 283 | 34 |
+| **+ contrôle des valeurs** | **283** | **30** |
+| juge v5 : v4 et les comparaisons faites par le code, après le contrôle des valeurs | 284 | 28 |
+
+Étiquettes : la relecture quand elle existe (fp-c2, réponses relues
+fausses des jeux vus), sinon les mots-clés.
+
+- Le contrôle des valeurs écarte 4 erreurs (un âge, deux dates, un nombre
+  d'heures) et aucune réponse juste. Il ne voit pas les erreurs de
+  comparaison.
+- **Les comparaisons données au juge** (juge v5) : le code compare chaque
+  quantité de la question à chaque quantité de la phrase citée, dans la
+  même dimension et le même ordre de grandeur (« 5 mois < 6 mois »,
+  « 4 mois < 300 jours »), et les donne au juge, avec une règle : une
+  réponse qui les contredit est « non ». Seules les réponses qui ont des
+  comparaisons sont rejugées (76). Résultat : 4 erreurs retirées, mais 2
+  ajoutées ; 2 réponses justes perdues, 3 gagnées. Le juge accepte encore
+  une note de 4 sur 20 traitée comme au-dessus d'un seuil de 5, avec
+  « 4 sur 20 < 5 sur 20 » sous les yeux. Des écarts dans les deux sens, à
+  la taille du bruit du juge : non retenu.
+
+Configuration figée : prudence publiée et contrôle des valeurs (commit
+`8860a7b`).
+
+**Mesure unique sur le jeu neuf fp-c3**, une passe par configuration. La
+version précédente a été mesurée avec son propre code (celui de
+`82b9e80`), dans une copie de travail au commit du jeu :
+
+| Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs | Temps par question |
+|---|---|---|---|---|---|---|---|
+| ministral-3 8B sans prudence | 67/115 | 13 | 35 | 56/82 | 26 | 61 | 1,7 s |
+| prudence publiée (`82b9e80`) | 29/115 | 79 | 7 | 78/82 | 4 | 11 | 3,1 s |
+| **+ contrôle des valeurs (`8860a7b`)** | **32/115** | 75 | **8** | **80/82** | **2** | **10** | 2,9 s |
+
+**Relues une à une**, fiche à l'appui (calculs et dates refaits) :
+
+| Configuration | Réponses affichées | Correctes | Fausses | Inventées | Discutables | Erreurs |
+|---|---|---|---|---|---|---|
+| prudence publiée | 40 | 28 | 6 | 3 | 3 | 9 |
+| la même passe, avec le contrôle des valeurs appliqué à ses réponses | 39 | 28 | 5 | 3 | 3 | 8 |
+| **+ contrôle des valeurs, sa propre passe** | **42** | **29** | **7** | **2** | **4** | **9** |
+
+Par sorte de question, sans prudence (comptage automatique) : 24 réponses
+justes et 26 fausses sur les 57 questions à calcul, 43 justes et 9
+fausses sur les 58 autres questions avec réponse ; 5 réponses inventées
+sur les 19 questions où le calcul est impossible, 21 sur les 63 autres.
+
+**Ce qu'on a appris.**
+
+- **Le contrôle des valeurs n'écarte que des erreurs**, sur les jeux vus
+  (4 sur 4) comme sur le jeu neuf : dans sa passe, 4 réponses écartées,
+  relues toutes fausses ou inventées (une retenue pour 5 jours de grève
+  comptée sur 3 ; 593 euros convertis en 40 heures au lieu de 49 ; une
+  date limite au 24 février au lieu du 16 février 2027 ; une durée de
+  travail donnée à une question sans réponse). Sur les réponses de la
+  passe publiée, il en retire 1 sur 9.
+- **Mais il ne voit pas la plupart des calculs faux.** Les 6 réponses
+  fausses à des questions à calcul qui restent (« 1er avril 2028 » pour
+  le début du 19e mois après une entrée le 1er septembre 2026, au lieu du
+  1er mars ; 7 × 1,25 % donnés « 7,5 % » ; 60 % de 15 jours donnés
+  « 4 jours » ; 22 semaines et 32 jours donnés « 156 jours » au lieu de
+  186 ; un apprenti de 20 ans traité comme ayant plus de 21 ans) ont des
+  valeurs qui se retrouvent à partir de la question et de la fiche : le
+  code vérifie qu'un nombre peut s'obtenir, pas que c'est le bon
+  raisonnement. Sur les 20 réponses affichées aux questions à calcul, 6
+  sont fausses et 3 discutables ; sur les 22 autres, 3 erreurs.
+- **D'une passe à l'autre, le modèle ne répond pas pareil** : 51 réponses
+  sur 197 formulées autrement entre la passe publiée et la nouvelle
+  (7 seulement entre la passe sans prudence et la nouvelle). Des
+  réponses fausses écartées dans une passe sont affichées dans l'autre
+  (4 jours d'absence au lieu de 9, 156 jours au lieu de 186). Les deux passes comptent 9 erreurs relues chacune : l'effet du
+  contrôle (1 erreur sur les mêmes réponses) est plus petit que ce bruit.
+  Pour chiffrer un contrôle sans modèle, l'appliquer aux réponses d'une
+  même passe.
+- **Une piste plus stricte, chiffrée après coup** sur ce jeu désormais
+  vu : écarter toute réponse qui contient une valeur calculée (absente de
+  la question et des documents), même quand le code la retrouve. Sur les
+  réponses affichées de la passe publiée, elle retirerait 4 erreurs sur
+  9, mais 5 réponses correctes sur 28 ; sur la nouvelle passe, 6 erreurs
+  sur 9 et 3 discutables, mais 6 correctes sur 29. Environ une réponse
+  calculée affichée sur deux est fausse. Afficher ces réponses avec un
+  avertissement (« valeur calculée, à vérifier ») plutôt que les écarter
+  est une autre option. À mesurer sur un jeu neuf.
+
+Décision : **le contrôle des valeurs est retenu** (`RAG_PRUDENCE=non` s'en
+passe) : il ne coûte aucun appel au modèle et n'a écarté, sur tous les
+jeux, que des réponses fausses ou inventées. **Les comparaisons données au
+juge ne sont pas retenues.** Les trois jeux de contrôle sont désormais
+vus : le prochain changement demande un nouveau jeu neuf.
+
+Reproduire : `rag-local evaluer --embeddings bge-m3 --documents-evaluation
+corpus/fonction-publique/documents --questions
+corpus/fonction-publique/questions/controle-3.jsonl`, avec `--prudence non`
+pour la première ligne ; la deuxième demande le code de `82b9e80`. Le
+modèle ne répond pas toujours pareil d'une passe à l'autre (voir plus
+haut).
 
 ## 4 décembre 2026 (fin) : phrase d'un autre cas, réponse redemandée, second jeu de contrôle
 

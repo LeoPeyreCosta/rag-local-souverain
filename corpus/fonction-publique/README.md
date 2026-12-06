@@ -55,6 +55,7 @@ Les 37 fiches des dossiers N19978 et N431 sont identiques à celles de
 | `questions/developpement.jsonl` | 158 questions (89 avec réponse, 69 sans), pour la mise au point |
 | `questions/controle.jsonl` | 195 questions (113 avec réponse, 82 sans), mesurées une seule fois, sur une configuration figée |
 | `questions/controle-2.jsonl` | 195 questions (113 avec réponse, 82 sans), écrites après la mesure de `controle.jsonl` (voir plus bas), mesurées une seule fois, sur une configuration figée |
+| `questions/controle-3.jsonl` | 197 questions (115 avec réponse, dont 57 à calcul ; 82 sans, dont 19 où le calcul est impossible), centrées sur les calculs et les dates (voir plus bas), mesurées une seule fois, sur une configuration figée |
 
 Les deux premiers jeux ont été écrits le 4 décembre 2026, au format du corpus fictif
 (voir [`../README.md`](../README.md)). Les fiches ont été réparties en
@@ -159,3 +160,57 @@ calculs refaits par le relecteur) :
   fausse) et trop sévères pour une (`fp-c2-156` : « les 2 premières
   années » n'est pas reconnu). Ils sont laissés tels quels, pour que la
   mesure reste reproductible ; les chiffres relus sont donnés à côté.
+
+## Troisième jeu de contrôle
+
+Après la mesure de `controle-2.jsonl`, les erreurs relues restantes étaient
+surtout des calculs, des dates et des comparaisons à un seuil.
+`questions/controle-3.jsonl` a été écrit le 4 et le 5 décembre 2026 pour
+mesurer un contrôle de ces calculs : mêmes quatre groupes de fiches, un
+nouveau rédacteur et un nouveau relecteur par groupe, sans accès au code,
+aux résultats ni aux erreurs des modèles, et la même consigne que pour le
+second jeu, avec une répartition imposée :
+- par groupe, 14 questions « à calcul » sur 28 avec réponse, à parts à peu
+  près égales : un petit calcul (proportion, pourcentage, durée cumulée),
+  une date à calculer à partir d'une date précise, une comparaison à un
+  seuil ou une ligne de barème, une conversion d'unités ;
+- des nombres choisis pour qu'une seule réponse soit juste, quelle que soit
+  la convention de calcul (un mois de 30 jours ou non, un délai compté du
+  jour même ou du lendemain) ;
+- des mots-clés qui portent sur le résultat, jamais sur un nombre de la
+  question ou de la règle, qu'une réponse fausse recopierait aussi ;
+- 5 questions sans réponse « calcul impossible » par groupe : la fiche donne
+  la forme de la règle, mais pas une donnée indispensable (un taux, un
+  montant, un barème), et aucune autre fiche ne la donne.
+
+Le jeu a été versé dans le dépôt (`267af6f`) avant le code qu'il mesure.
+Celui qui règle le programme n'a pas lu les questions avant la mesure ; les
+comptes rendus des rédacteurs et des relecteurs ne donnaient que des
+décomptes et des identifiants. Le premier rédacteur du groupe « congés »
+s'est arrêté avant d'écrire ; le groupe a été écrit par un second
+rédacteur.
+
+**Relecture**, refaite comme pour les deux premiers jeux (recherches
+d'absence et calculs refaits deux fois par le relecteur) :
+- **38 questions corrigées** : surtout des mots-clés trop sévères ou trop
+  permissifs (dont des réponses « non » où la phrase de la fiche contient
+  elle-même « non ») ; 4 questions dont le résultat dépendait de la façon
+  de compter un délai ont été reprises, et 6 précisées (statut, condition
+  ou cas que la question ne disait pas) ;
+- **16 questions remplacées** par une question de la même sorte : 14
+  demandaient un fait déjà demandé dans un autre jeu, 1 reposait sur une
+  prémisse fausse, 1 avait une réponse dans une fiche que le rédacteur
+  n'avait pas trouvée ;
+- **3 questions retirées** : leur réponse se déduisait d'une règle
+  générale ;
+- **3 questions changées** de « sans réponse » en « avec réponse ».
+
+Les décomptes ci-dessus sont ceux d'après la relecture. Le groupe
+« congés » a été le plus corrigé (27 questions touchées sur 50, contre 6,
+14 et 13 dans les autres).
+
+**Limites.**
+- Une question sans réponse reste limite, signalée par son relecteur : la
+  fiche donne une liste sans dire qu'elle est complète.
+- Les questions à calcul sont plus difficiles que celles des deux premiers
+  jeux : les chiffres des trois jeux ne se comparent pas directement.

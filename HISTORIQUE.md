@@ -9,7 +9,7 @@ changé depuis.
 
 | Date | Changement | Décision |
 |---|---|---|
-| 6 au 10 décembre 2026 | [Contrôle strict des valeurs calculées, quatrième jeu de contrôle](#6-au-10-décembre-2026--contrôle-strict-des-valeurs-calculées-quatrième-jeu-de-contrôle) | disponible en option (« signaler » ou « écarter ») ; défaut inchangé, à trancher |
+| 6 au 10 décembre 2026 | [Contrôle strict des valeurs calculées, quatrième jeu de contrôle](#6-au-10-décembre-2026--contrôle-strict-des-valeurs-calculées-quatrième-jeu-de-contrôle) | « signaler » retenu par défaut ; « écarter » en option |
 | 6 décembre 2026 (soir) | [Relecture indépendante des chiffres publiés](#6-décembre-2026-soir--relecture-indépendante-des-chiffres-publiés) | temps par question corrigé, règle des jeux neufs précisée |
 | 4 au 6 décembre 2026 | [Contrôle des valeurs, comparaisons données au juge, troisième jeu de contrôle](#4-au-6-décembre-2026--contrôle-des-valeurs-comparaisons-données-au-juge-troisième-jeu-de-contrôle) | contrôle des valeurs retenu ; comparaisons au juge non retenues |
 | 4 décembre 2026 | [Phrase d'un autre cas, réponse redemandée, second jeu de contrôle](#4-décembre-2026-fin--phrase-dun-autre-cas-réponse-redemandée-second-jeu-de-contrôle) | garde-fou « autre cas » retenu ; réponse redemandée non retenue |
@@ -39,8 +39,8 @@ modèle). Une date ou une valeur chiffrée de la réponse qui ne figure ni
 dans la question ni dans les documents lus a été calculée par le modèle,
 que le code sache ou non refaire le calcul ; une conversion exacte (2 ans,
 24 mois) n'en est pas une. Trois modes :
-- `accepter` (le défaut, comme avant) : la réponse est donnée si le code
-  retrouve le calcul ;
+- `accepter` (le fonctionnement d'avant) : la réponse est donnée si le
+  code retrouve le calcul ;
 - `signaler` : la réponse est donnée avec un avertissement, sur la page et
   en ligne de commande : « la réponse donne une valeur calculée par le
   modèle (…) : les documents ne la donnent pas telle quelle. Refaites le
@@ -58,7 +58,7 @@ commit du code (`4a2718b`), mesurées une fois le 10 décembre.
 
 **Une passe pour les trois modes.** Le mode `signaler` n'écarte rien de
 plus que `accepter` et consulte le juge de la même façon : sa passe donne
-exactement les réponses de la version par défaut, et marque celles qui
+exactement les réponses du mode `accepter`, défaut d'alors, et marque celles qui
 contiennent une valeur calculée. Le mode `ecarter` aurait écarté ces
 dernières, et seulement elles. Les trois modes se lisent donc sur les mêmes
 réponses et la même relecture, sans l'écart d'une passe à l'autre. La
@@ -77,8 +77,8 @@ Relues une à une :
 
 | Mode | Réponses affichées | Correctes | Fausses | Inventées | Discutables | Erreurs |
 |---|---|---|---|---|---|---|
-| `accepter` (défaut) | 56 | 38 | 8 | 5 | 5 | 13 |
-| `signaler` : les mêmes, dont marquées | 56, dont 10 | 38, dont 5 | 8, dont 3 | 5, dont 1 | 5, dont 1 | 13, dont 4 |
+| `accepter` (défaut d'alors) | 56 | 38 | 8 | 5 | 5 | 13 |
+| `signaler` (défaut retenu) : les mêmes, dont marquées | 56, dont 10 | 38, dont 5 | 8, dont 3 | 5, dont 1 | 5, dont 1 | 13, dont 4 |
 | `ecarter` | 46 | 33 | 5 | 4 | 4 | 9 |
 
 Ce qu'on a appris :
@@ -113,11 +113,13 @@ Ce qu'on a appris :
   dix) est plus long que sur fp-c3 (1,9 s) : le contrôle strict n'appelle
   pas le modèle, l'écart vient du jeu et de la passe.
 
-Décision : **contrôle strict disponible en option, défaut inchangé
-(`accepter`) pour l'instant.** C'est un compromis entre erreurs et
-couverture : `ecarter` retire 4 erreurs sur 13 et 5 réponses correctes sur
-38 ; `signaler` garde toutes les réponses mais en marque 10, dont la moitié
-sont fausses, inventées ou discutables. Le jeu fp-c4 est désormais vu.
+Décision, prise après la mesure : **`signaler` devient le défaut**
+(`RAG_VALEURS_CALCULEES`), `ecarter` et `accepter` restent en option.
+C'est un compromis entre erreurs et couverture : `ecarter` retire 4 erreurs
+sur 13 et 5 réponses correctes sur 38 ; `signaler` garde toutes les
+réponses mais en marque 10, dont la moitié sont fausses, inventées ou
+discutables, et dit à l'agent de refaire le calcul. Le choix s'est fait sur
+ce jeu, qui est désormais vu : il ne peut plus servir à le juger.
 
 Reproduire : `rag-local evaluer --embeddings bge-m3 --documents-evaluation
 corpus/fonction-publique/documents --questions

@@ -146,15 +146,15 @@ def test_la_page_signale_une_valeur_calculee(tmp_path):
         citation=lambda msgs: "L'âge de départ de 60 ans est abaissé du tiers de la durée des services actifs.",
     )
     question = {"question": "J'ai effectué 18 ans de services actifs : à quel âge puis-je partir ?"}
-    assert reglages.valeurs_calculees == "accepter"  # par défaut, le calcul refait suffit
+    assert reglages.valeurs_calculees == "signaler"  # par défaut, la valeur calculée est signalée
     client = TestClient(creer_application(reglages, modeles))
     client.post("/api/indexer")
     appui = next(e for e in evenements(client.post("/api/question", json=question)) if e["type"] == "appui")
-    assert appui["calculees"] == []
-    reglages.valeurs_calculees = "signaler"  # RAG_VALEURS_CALCULEES=signaler
+    assert appui["calculees"] == ["54 ans"]
+    reglages.valeurs_calculees = "accepter"  # RAG_VALEURS_CALCULEES=accepter : le calcul refait suffit
     client = TestClient(creer_application(reglages, modeles))
     appui = next(e for e in evenements(client.post("/api/question", json=question)) if e["type"] == "appui")
-    assert appui["calculees"] == ["54 ans"]
+    assert appui["calculees"] == []
 
 
 def test_la_page_montre_ce_que_lit_le_modele(tmp_path):

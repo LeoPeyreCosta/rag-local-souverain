@@ -52,8 +52,11 @@ class Reglages:
     prudence: str = field(default_factory=lambda: _env("RAG_PRUDENCE", "couverture"))
     #: Réponse qui donne une valeur calculée par le modèle (voir
     #: reponse.VALEURS_CALCULEES) : « accepter » si le code sait refaire le
-    #: calcul, « signaler » avec un avertissement, ou « ecarter ».
-    valeurs_calculees: str = field(default_factory=lambda: _env("RAG_VALEURS_CALCULEES", "accepter"))
+    #: calcul, « signaler » avec un avertissement, ou « ecarter ». « signaler »
+    #: par défaut : la moitié de ces réponses sont fausses, inventées ou
+    #: discutables, mais les écarter perd autant de réponses justes (voir le
+    #: README).
+    valeurs_calculees: str = field(default_factory=lambda: _env("RAG_VALEURS_CALCULEES", "signaler"))
     #: Nombre de passages donnés au modèle pour répondre.
     nb_passages: int = 4
     taille_passage: int = 500  # caractères

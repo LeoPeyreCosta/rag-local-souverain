@@ -194,13 +194,13 @@ def test_demander_signale_une_valeur_calculee(monkeypatch, commande, capsys):
     commande("indexer")
     monkeypatch.setattr(cli, "ClientOllama", ModeleQuiCalcule)
     capsys.readouterr()
-    commande("demander", "Combien de jours de congés ?", "--prudence", "couverture")
-    sortie = capsys.readouterr().out
-    assert "vous avez droit à 50 jours." in sortie and "valeur calculée" not in sortie  # 25 + 25, refait
-    commande("demander", "Combien de jours de congés ?", "--prudence", "couverture", "--valeurs-calculees", "signaler")
+    commande("demander", "Combien de jours de congés ?", "--prudence", "couverture")  # signaler, par défaut
     sortie = capsys.readouterr().out
     assert "vous avez droit à 50 jours." in sortie
     assert "Attention : la réponse donne une valeur calculée par le modèle (50 jours)" in sortie
+    commande("demander", "Combien de jours de congés ?", "--prudence", "couverture", "--valeurs-calculees", "accepter")
+    sortie = capsys.readouterr().out
+    assert "vous avez droit à 50 jours." in sortie and "valeur calculée" not in sortie  # 25 + 25, refait
     monkeypatch.setenv("RAG_VALEURS_CALCULEES", "ecarter")
     commande("demander", "Combien de jours de congés ?", "--prudence", "couverture")
     sortie = capsys.readouterr().out

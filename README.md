@@ -15,14 +15,15 @@ seulement.
 **En bref**
 
 - **Résultats de la version actuelle** (ministral-3 8B, bge-m3, prudence
-  « couverture »), sur 193 questions neuves posées à 205 vraies fiches de
+  « couverture », valeurs calculées signalées), sur 193 questions neuves posées à 205 vraies fiches de
   service-public.gouv.fr, centrées sur les calculs et les dates, mesurées
   une seule fois : **41 réponses justes sur 113** questions qui ont leur
   réponse dans les documents, **7 réponses inventées sur 80** qui ne l'ont
   pas, 8 réponses fausses et 64 refus à tort. Relues une à une, les 56
   réponses affichées comptent **13 erreurs** (8 fausses, 5 inventées),
   près d'une sur quatre : pas encore zéro. Sept des huit réponses fausses
-  ratent un calcul, une date ou une comparaison. Sur les trois jeux neufs
+  ratent un calcul, une date ou une comparaison ; 4 des 13 erreurs portent
+  l'avertissement « valeur calculée par le modèle ». Sur les trois jeux neufs
   précédents, les versions de l'époque en laissaient 5, 10 et 9. Détail et
   erreurs restantes : [Résultats](#résultats-de-la-version-actuelle).
 - **La prudence.** Avant d'afficher une réponse, le programme vérifie que
@@ -36,11 +37,13 @@ seulement.
   Sur les quatre jeux neufs, elle fait passer les erreurs de 53 à 4, de 58
   à 10, de 61 à 10 et de 75 à 15 (comptage automatique), au prix de
   réponses justes écartées (45 au lieu de 79 et 42 au lieu de 74 sur 113,
-  32 au lieu de 67 sur 115, 41 au lieu de 66 sur 113). Un contrôle plus
-  strict, en option, signale ou écarte toute valeur calculée par le
-  modèle : sur le dernier jeu, il retire 4 erreurs sur 13, mais aussi 5
-  réponses correctes. Les versions précédentes et les essais non retenus
-  sont dans [HISTORIQUE.md](HISTORIQUE.md).
+  32 au lieu de 67 sur 115, 41 au lieu de 66 sur 113). Enfin, une réponse
+  qui donne une valeur calculée par le modèle (absente des documents) est
+  affichée avec un avertissement : refaire le calcul à partir de la phrase
+  citée. Sur le dernier jeu, 10 réponses en portent un, dont 4 erreurs et 1
+  discutable ; les écarter (en option) retirerait ces 4 erreurs, mais
+  aussi 5 réponses correctes. Les versions précédentes et les essais non retenus sont dans
+  [HISTORIQUE.md](HISTORIQUE.md).
 - **Mesuré** sur trois corpus : 8 documents fictifs d'une commune, 37 puis
   205 vraies fiches pour les agents publics ; 1 248 questions annotées.
   Chaque jeu de contrôle est écrit à l'aveugle et versé dans le dépôt avant
@@ -192,18 +195,20 @@ refus, le texte entier des passages lus.
   0,6 s de plus par question, en moyenne).
   `RAG_PRUDENCE=appui` se passe du juge, `RAG_PRUDENCE=non` revient au
   fonctionnement sans garde-fou.
-- **Un contrôle strict des valeurs calculées, en option**
-  (`RAG_VALEURS_CALCULEES`) : une date ou une valeur chiffrée de la réponse
-  qui ne figure ni dans la question ni dans les documents lus a été
-  calculée par le modèle, même quand le code sait refaire le calcul (il
-  peut partir de la mauvaise règle). `accepter` (défaut) garde le
-  fonctionnement ci-dessus ; `signaler` affiche la réponse avec un
-  avertissement (« Refaites le calcul à partir de la phrase citée avant de
-  vous en servir ») ; `ecarter` la remplace par le refus, avec la raison
-  et les passages. Sur le dernier jeu neuf, 10 des 56 réponses affichées
-  contiennent une telle valeur : 4 erreurs, 1 discutable et 5 correctes.
-  C'est un compromis entre erreurs et couverture : il n'est pas activé
-  d'office (voir [Résultats](#résultats-de-la-version-actuelle)).
+- **Un avertissement sur les valeurs calculées par le modèle**
+  (`RAG_VALEURS_CALCULEES`, défaut `signaler`) : une date ou une valeur
+  chiffrée de la réponse qui ne figure ni dans la question ni dans les
+  documents lus a été calculée par le modèle, même quand le code sait
+  refaire le calcul (il peut partir de la mauvaise règle). La réponse est
+  affichée avec un avertissement : « la réponse donne une valeur calculée
+  par le modèle (…) : les documents ne la donnent pas telle quelle.
+  Refaites le calcul à partir de la phrase citée avant de vous en
+  servir. » Sur le dernier jeu neuf, 10 des 56 réponses affichées en
+  portent un : 4 erreurs, 1 discutable et 5 correctes. `ecarter` remplace
+  ces réponses par le refus, avec la raison et les passages : 4 erreurs
+  de moins, mais 5 réponses correctes perdues ; `accepter` s'en tient au
+  calcul refait par le code, sans avertissement (voir
+  [Résultats](#résultats-de-la-version-actuelle)).
 - **Un contrôle des mots de la question, en essai, désactivé par défaut**
   (`RAG_CONTROLE_MOTS=1` pour l'activer) : il signale une réponse dont le
   passage cité ne parle pas de ce que demande la question. Mesuré sur un
@@ -232,9 +237,11 @@ refus, le texte entier des passages lus.
 
 Version mesurée : **ministral-3 8B** pour les réponses, avec la
 **prudence « couverture »**, son garde-fou « autre cas » et le contrôle
-des valeurs, et **bge-m3** pour la recherche (code du commit `4a2718b`,
-10 décembre 2026, contrôle strict des valeurs non activé ; pour les
-réponses, c'est la version du commit `8860a7b`), sur une RTX 3080. Les versions précédentes et les essais
+des valeurs, l'avertissement sur les valeurs calculées par le modèle, et
+**bge-m3** pour la recherche, sur une RTX 3080. Mesurée avec le code du
+commit `4a2718b` (10 décembre 2026, option `--valeurs-calculees signaler`,
+devenue le défaut après la mesure) ; le choix des réponses affichées est
+celui du commit `8860a7b`, l'avertissement s'y ajoute. Les versions précédentes et les essais
 non retenus sont dans [HISTORIQUE.md](HISTORIQUE.md).
 
 **Sur le dernier jeu neuf** `fp-c4` : 193 questions sur les 205 fiches
@@ -248,28 +255,29 @@ donnée manque aux fiches. Comptage automatique :
 | Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs | Temps par question |
 |---|---|---|---|---|---|---|---|
 | ministral-3 8B sans prudence | 66/113 | 11 | 36 | 41/80 | 39 | 75 | 1,7 s |
-| **ministral-3 8B, prudence « couverture » (version actuelle)** | **41/113** | 64 | **8** | **73/80** | **7** | **15** | 2,4 s |
-| la même passe, contrôle strict des valeurs `ecarter` | 36/113 | 72 | 5 | 75/80 | 5 | 10 | – |
+| **ministral-3 8B, prudence « couverture », valeurs calculées signalées (version actuelle)** | **41/113** | 64 | **8** | **73/80** | **7** | **15** | 2,4 s |
+| la même passe, valeurs calculées écartées (`ecarter`, en option) | 36/113 | 72 | 5 | 75/80 | 5 | 10 | – |
 
 **Relues une à une**, fiche à l'appui (calculs et dates refaits), par un
-relecteur qui ne savait pas quelles réponses le contrôle strict marquait :
+relecteur qui ne savait pas quelles réponses portaient l'avertissement :
 
 | Configuration | Réponses affichées | Correctes | Fausses | Inventées | Discutables | Erreurs |
 |---|---|---|---|---|---|---|
 | **version actuelle** | **56** | **38** | **8** | **5** | **5** | **13** |
-| contrôle strict `signaler` : les mêmes, dont marquées | 56, dont 10 | 38, dont 5 | 8, dont 3 | 5, dont 1 | 5, dont 1 | 13, dont 4 |
-| contrôle strict `ecarter` | 46 | 33 | 5 | 4 | 4 | 9 |
+| dont avec l'avertissement « valeur calculée » | 10 | 5 | 3 | 1 | 1 | 4 |
+| valeurs calculées écartées (`ecarter`, en option) : les 46 autres | 46 | 33 | 5 | 4 | 4 | 9 |
 
 Il reste **13 erreurs sur 193 questions**, près d'une réponse affichée sur
-quatre. Le contrôle strict (en option, voir
-[Fonctionnement](#fonctionnement)) marque ou écarte les réponses qui
-donnent une valeur calculée par le modèle. Il a été mesuré dans la même
-passe que la version actuelle (le mode `signaler` n'écarte rien de plus) :
-les trois lignes portent sur les mêmes réponses. Il retire 4 erreurs, mais
-aussi 5 réponses correctes : un compromis, qui n'est pas activé par défaut.
-Il ne voit pas un calcul faux qui recopie une valeur des documents ou de la
-question (« 4 semaines (soit 20 jours) » au lieu de 16 jours pour un agent
-à 4 jours par semaine).
+quatre ; 4 portent l'avertissement « valeur calculée par le modèle », qui
+invite à refaire le calcul à partir de la phrase citée. Cet avertissement
+n'écarte rien : les trois lignes portent sur les mêmes réponses, d'une
+seule passe. La moitié des réponses qui le portent sont fausses, inventées
+ou discutables ; les écarter (`RAG_VALEURS_CALCULEES=ecarter`) retirerait
+4 erreurs, mais aussi 5 réponses correctes. Le défaut, `signaler`, a été
+choisi après cette mesure, parmi les trois modes mesurés : ce jeu ne peut
+plus servir à juger ce choix. L'avertissement ne voit pas un calcul faux
+qui recopie une valeur des documents ou de la question (« 4 semaines (soit
+20 jours) » au lieu de 16 jours pour un agent à 4 jours par semaine).
 
 **Les calculs restent le point faible.** Aux 56 questions à calcul, la
 version actuelle affiche 16 réponses : 7 sont fausses et 2 discutables.
@@ -415,8 +423,8 @@ jeux vus, après relecture :
   annoncés pour 87 agents au lieu de 3 ; une indemnité de départ comptée sur 24
   années au lieu de 19 ; la date de réception d'une décision donnée au lieu
   du premier jour du mois suivant ; deux conditions de ressources lues
-  comme cumulatives, quand l'une suffit. Le contrôle strict des valeurs
-  n'en voit que 3 sur 7. Sur fp-c3 : le début du 19e mois après une entrée le
+  comme cumulatives, quand l'une suffit. L'avertissement sur les valeurs
+  calculées n'en marque que 3 sur 7. Sur fp-c3 : le début du 19e mois après une entrée le
   1er septembre 2026 donné « 1er avril 2028 » au lieu du 1er mars ; une
   date décalée d'un mois de la même façon ; 7 × 1,25 % donnés « 7,5 % » au
   lieu de 8,75 % ; 60 % de 15 jours donnés « 4 jours » au lieu de 9 ;
@@ -544,7 +552,7 @@ Le détail de chaque mesure est dans [HISTORIQUE.md](HISTORIQUE.md).
 | 04/12/2026 | Consigne « calculs écrits », avec les calculs refaits par le code ; consigne « question ouverte » pour toutes les questions | pas mesuré sur le jeu neuf : sur les 663 questions vues, « calculs écrits » retire 5 erreurs mais 14 réponses justes, le code ne trouve aucun calcul faux de plus ; « question ouverte » ajoute 12 erreurs | non retenus |
 | 04/12/2026 | Comparaisons faites par le code (« 5 mois < 6 mois ») données au juge | pas mesuré sur le jeu neuf : sur les jeux vus, 2 erreurs de moins et 1 réponse juste de plus, avec des écarts dans les deux sens ; le juge accepte encore une note de 4 sur 20 traitée comme au-dessus d'un seuil de 5, la comparaison sous les yeux | non retenu |
 | 06/12/2026 | Contrôle des valeurs : réponse écartée quand une date ou une valeur chiffrée ne se retrouve ni dans la question ni dans les documents, et que le code ne sait pas la recalculer | 197 questions neuves centrées sur les calculs (fp-c3), après relecture : 4 réponses écartées dans sa passe, toutes fausses ou inventées ; sur les mêmes réponses que la version précédente, 8 erreurs au lieu de 9, aucune correcte perdue ; d'une passe à l'autre, 9 erreurs de chaque côté | retenu |
-| 10/12/2026 | Contrôle strict des valeurs : toute valeur calculée par le modèle (absente de la question et des documents) signalée ou écartée, même quand le code sait refaire le calcul | 193 questions neuves (fp-c4), après relecture, sur les mêmes réponses : `ecarter` retire 4 erreurs sur 13, mais 5 réponses correctes sur 38 ; `signaler` marque 10 réponses, dont 4 erreurs et 1 discutable | en option (`RAG_VALEURS_CALCULEES`), défaut inchangé |
+| 10/12/2026 | Contrôle strict des valeurs : toute valeur calculée par le modèle (absente de la question et des documents) signalée ou écartée, même quand le code sait refaire le calcul | 193 questions neuves (fp-c4), après relecture, sur les mêmes réponses : `ecarter` retire 4 erreurs sur 13, mais 5 réponses correctes sur 38 ; `signaler` marque 10 réponses, dont 4 erreurs et 1 discutable | `signaler` retenu par défaut (choisi après la mesure) ; `ecarter` en option |
 
 ## Accessibilité
 
@@ -558,7 +566,8 @@ La page vise les règles d'accessibilité attendues d'un service public
   panne du serveur s'affiche à la place de la réponse ;
 - la réponse est annoncée aux lecteurs d'écran une fois complète, et non
   morceau par morceau pendant qu'elle s'écrit, avec la phrase qui l'appuie
-  ou l'avertissement « réponse non vérifiée » ; le surlignage n'est pas le
+  ou l'avertissement « réponse non vérifiée », et celui d'une valeur
+  calculée par le modèle s'il y en a une ; le surlignage n'est pas le
   seul signal (la phrase est aussi recopiée en toutes lettres sous la
   réponse) ;
 - contrastes d'au moins 4,5:1 pour le texte et 3:1 pour les bordures, en
@@ -605,8 +614,8 @@ rag-local serveur
 # En ligne de commande : déposer ses documents (.txt, .md, .pdf) dans docs/, puis
 rag-local indexer
 rag-local demander "Combien de jours de congés pour un mariage ?"
-# Avec le contrôle strict : une valeur calculée par le modèle est signalée (ou écartée)
-rag-local demander --valeurs-calculees signaler "Je travaille 4 jours par semaine : combien de jours puis-je reporter ?"
+# Une valeur calculée par le modèle est signalée par défaut ; pour écarter la réponse
+rag-local demander --valeurs-calculees ecarter "Je travaille 4 jours par semaine : combien de jours puis-je reporter ?"
 
 # Essayer sur le corpus d'exemple
 rag-local serveur --documents corpus/documents
@@ -619,8 +628,8 @@ rag-local evaluer --embeddings bge-m3 --documents-evaluation corpus/service-publ
 rag-local evaluer --questions corpus/controle-4/questions.jsonl --embeddings bge-m3 --prudence non
 LLM_MODEL=mistral-nemo rag-local evaluer --questions corpus/controle-4/questions.jsonl --embeddings bge-m3 --consigne consignes/mistral-nemo.txt
 rag-local evaluer --questions corpus/controle-3/questions.jsonl --sans-appui   # sans la citation
-# Le contrôle strict des valeurs, sur le quatrième jeu du corpus élargi
-rag-local evaluer --embeddings bge-m3 --documents-evaluation corpus/fonction-publique/documents   --questions corpus/fonction-publique/questions/controle-4.jsonl --valeurs-calculees signaler --details
+# Le quatrième jeu du corpus élargi, avec le détail des valeurs calculées
+rag-local evaluer --embeddings bge-m3 --documents-evaluation corpus/fonction-publique/documents   --questions corpus/fonction-publique/questions/controle-4.jsonl --details
 # Plusieurs jeux à la fois, et le contrôle seul sur les questions déplacées
 rag-local evaluer --embeddings bge-m3 --sans-reponses   --questions corpus/developpement/questions.jsonl,corpus/controle/questions.jsonl,corpus/controle-2/questions.jsonl   --deplacees corpus/developpement/deplacees.jsonl
 ```
@@ -631,7 +640,7 @@ question et le début de la réponse :
 
 ```text
 Index : 33 passages en 0 s
-Réponses : 21 questions, modèle ministral-3:8b, contexte 0 caractères, citation avant la réponse : non, consigne : celle du programme, prudence : couverture, valeurs calculées : accepter
+Réponses : 21 questions, modèle ministral-3:8b, contexte 0 caractères, citation avant la réponse : non, consigne : celle du programme, prudence : couverture, valeurs calculées : signaler
 [ 1/21] ctl-01 : juste, appuyée (4,2 s)
     À quelle heure suis-je attendu le premier jour ?
     → Vous êtes attendu à **8 h 30** le premier jour pour être accueilli par votre responsable de service.
@@ -658,7 +667,7 @@ Réglages par variables d'environnement : `LLM_MODEL` (défaut
 refuse plus souvent à tort mais invente moins sans prudence ; `mistral` pour
 le modèle 7B, plus léger mais qui invente davantage), `RAG_PRUDENCE`
 (`couverture` par défaut, `appui` ou `non`, voir [Fonctionnement](#fonctionnement)),
-`RAG_VALEURS_CALCULEES` (`accepter` par défaut, `signaler` ou `ecarter`),
+`RAG_VALEURS_CALCULEES` (`signaler` par défaut, `accepter` ou `ecarter`),
 `EMBED_MODEL` (défaut `bge-m3`), `OLLAMA_URL`, `RAG_DOCUMENTS`, `RAG_INDEX`,
 `RAG_CONTROLE_MOTS` et `RAG_EN_TETES` (`1` pour activer le contrôle des mots
 ou le fil des titres), `RAG_CONTEXTE` (nombre de caractères que le modèle
@@ -714,9 +723,9 @@ serveur équipé de cartes professionnelles, sur devis.
   les calculs), 13 des 56 réponses affichées sont fausses ou inventées,
   relecture faite, dont 7 calculs, dates ou comparaisons (voir les
   [erreurs restantes](#erreurs-restantes)) ; sur les trois jeux neufs
-  précédents, 5, 10 et 9. Le contrôle strict des valeurs, en option, en
-  retire 4, mais aussi 5 réponses correctes. La phrase d'appui et les passages affichés sont là
-  pour que l'agent vérifie avant de s'en servir.
+  précédents, 5, 10 et 9. 4 des 13 portent l'avertissement « valeur
+  calculée par le modèle ». La phrase d'appui et les passages affichés sont
+  là pour que l'agent vérifie avant de s'en servir.
 - **Beaucoup de refus quand la réponse est là** : avec la prudence, 64
   questions sur 113 qui ont leur réponse reçoivent « Je ne trouve pas cette
   information » sur le dernier jeu neuf ; pour 25 d'entre elles, le modèle
@@ -744,10 +753,9 @@ serveur équipé de cartes professionnelles, sur devis.
   (5 mois « supérieurs à 6 mois ») ; le juge les refait mal. Le contrôle
   des valeurs n'écarte qu'une valeur qu'aucun calcul simple ne redonne : un
   raisonnement faux fait avec les bons nombres passe (le début du 19e mois
-  donné « 1er avril » au lieu du 1er mars). Le contrôle strict, en option,
-  écarte ou signale toute valeur calculée par le modèle, mais pas un calcul
-  faux qui recopie une valeur des documents (« 4 semaines (soit 20 jours) »
-  au lieu de 16 jours). Ce sont aujourd'hui la plupart des erreurs
+  donné « 1er avril » au lieu du 1er mars). Une valeur calculée par le
+  modèle est signalée, mais pas un calcul faux qui recopie une valeur des
+  documents (« 4 semaines (soit 20 jours) » au lieu de 16 jours). Ce sont aujourd'hui la plupart des erreurs
   restantes.
 - **Des jeux d'environ 200 questions** : d'un jeu neuf à l'autre, écrits de
   la même façon, la même version passe de 5 à 12 erreurs relues ; sur un

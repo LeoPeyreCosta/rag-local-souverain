@@ -9,6 +9,7 @@ changé depuis.
 
 | Date | Changement | Décision |
 |---|---|---|
+| 6 au 10 décembre 2026 | [Contrôle strict des valeurs calculées, quatrième jeu de contrôle](#6-au-10-décembre-2026--contrôle-strict-des-valeurs-calculées-quatrième-jeu-de-contrôle) | disponible en option (« signaler » ou « écarter ») ; défaut inchangé, à trancher |
 | 6 décembre 2026 (soir) | [Relecture indépendante des chiffres publiés](#6-décembre-2026-soir--relecture-indépendante-des-chiffres-publiés) | temps par question corrigé, règle des jeux neufs précisée |
 | 4 au 6 décembre 2026 | [Contrôle des valeurs, comparaisons données au juge, troisième jeu de contrôle](#4-au-6-décembre-2026--contrôle-des-valeurs-comparaisons-données-au-juge-troisième-jeu-de-contrôle) | contrôle des valeurs retenu ; comparaisons au juge non retenues |
 | 4 décembre 2026 | [Phrase d'un autre cas, réponse redemandée, second jeu de contrôle](#4-décembre-2026-fin--phrase-dun-autre-cas-réponse-redemandée-second-jeu-de-contrôle) | garde-fou « autre cas » retenu ; réponse redemandée non retenue |
@@ -23,6 +24,107 @@ changé depuis.
 | 28 novembre 2026 | [Contrôle des mots de la question](#28-novembre-2026--contrôle-des-mots-de-la-question) | non retenu, disponible en option |
 | 26 novembre 2026 | [Vérification par citation, mise au point](#26-novembre-2026--vérification-par-citation) | retenu |
 | 26 novembre 2026 | [bge-m3 à la place de nomic-embed-text ; réponses de mistral 7B](#26-novembre-2026--bge-m3-à-la-place-de-nomic-embed-text) | retenu |
+
+## 6 au 10 décembre 2026 : contrôle strict des valeurs calculées, quatrième jeu de contrôle
+
+Le contrôle des valeurs écarte une réponse dont une date ou une valeur
+chiffrée ne se retrouve ni dans les documents ni en refaisant le calcul.
+Mais un calcul que le code sait refaire peut partir de la mauvaise règle
+ou des mauvais nombres : sur fp-c3, déjà vu, écarter toute valeur calculée
+par le modèle retirait 6 des 9 erreurs relues de la passe, et 6 réponses
+correctes (voir la section du 4 au 6 décembre). À mesurer sur un jeu neuf.
+
+**Contrôle strict** (`--valeurs-calculees`, `RAG_VALEURS_CALCULEES`, sans
+modèle). Une date ou une valeur chiffrée de la réponse qui ne figure ni
+dans la question ni dans les documents lus a été calculée par le modèle,
+que le code sache ou non refaire le calcul ; une conversion exacte (2 ans,
+24 mois) n'en est pas une. Trois modes :
+- `accepter` (le défaut, comme avant) : la réponse est donnée si le code
+  retrouve le calcul ;
+- `signaler` : la réponse est donnée avec un avertissement, sur la page et
+  en ligne de commande : « la réponse donne une valeur calculée par le
+  modèle (…) : les documents ne la donnent pas telle quelle. Refaites le
+  calcul à partir de la phrase citée avant de vous en servir. » ;
+- `ecarter` : la réponse devient le refus, avec la raison et les passages
+  lus.
+Une valeur que le code ne retrouve pas est écartée dans les trois modes.
+
+**Quatrième jeu de contrôle** `fp-c4`
+([`corpus/fonction-publique/README.md`](corpus/fonction-publique/README.md#quatrième-jeu-de-contrôle)) :
+193 questions (113 avec réponse, dont 56 à calcul ; 80 sans, dont 20 où
+le calcul est impossible), écrites et relues comme fp-c3 par de nouveaux
+rédacteurs et relecteurs, versées dans le dépôt (`08e6f07`) avant le
+commit du code (`4a2718b`), mesurées une fois le 10 décembre.
+
+**Une passe pour les trois modes.** Le mode `signaler` n'écarte rien de
+plus que `accepter` et consulte le juge de la même façon : sa passe donne
+exactement les réponses de la version par défaut, et marque celles qui
+contiennent une valeur calculée. Le mode `ecarter` aurait écarté ces
+dernières, et seulement elles. Les trois modes se lisent donc sur les mêmes
+réponses et la même relecture, sans l'écart d'une passe à l'autre. La
+relecture à la main (fiche à l'appui, calculs et dates refaits) a été faite
+par un relecteur qui ne savait pas quelles réponses étaient marquées.
+
+Comptage automatique :
+
+| Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs | Temps par question |
+|---|---|---|---|---|---|---|---|
+| ministral-3 8B sans prudence | 66/113 | 11 | 36 | 41/80 | 39 | 75 | 1,7 s |
+| prudence « couverture », valeurs `accepter` ou `signaler` | 41/113 | 64 | 8 | 73/80 | 7 | 15 | 2,4 s |
+| la même passe, valeurs `ecarter` | 36/113 | 72 | 5 | 75/80 | 5 | 10 | – |
+
+Relues une à une :
+
+| Mode | Réponses affichées | Correctes | Fausses | Inventées | Discutables | Erreurs |
+|---|---|---|---|---|---|---|
+| `accepter` (défaut) | 56 | 38 | 8 | 5 | 5 | 13 |
+| `signaler` : les mêmes, dont marquées | 56, dont 10 | 38, dont 5 | 8, dont 3 | 5, dont 1 | 5, dont 1 | 13, dont 4 |
+| `ecarter` | 46 | 33 | 5 | 4 | 4 | 9 |
+
+Ce qu'on a appris :
+- **Le contrôle strict retire des erreurs, mais au moins autant de
+  réponses correctes.** Des 10 réponses marquées, 4 sont des erreurs (une indemnité
+  de départ comptée sur 24 années au lieu de 19, une durée d'assurance lue
+  dans le tableau d'une autre catégorie, un délai de 30 jours appliqué au
+  lieu de 2 mois, le plafond d'un autre corps appliqué à un adjoint
+  administratif), 1 est discutable, et 5 sont correctes (un pourcentage
+  d'un traitement, deux dates, une retenue de 75 %, et un plafond donné
+  sans inventer le montant demandé).
+- **Sur le jeu vu, il retirait 6 erreurs sur 9 ; sur le jeu neuf, 4 sur
+  13.** Il ne voit pas un calcul faux qui recopie une valeur des documents
+  ou de la question : « 4 semaines (soit 20 jours) » au lieu de 16 jours
+  pour un agent à 4 jours par semaine, la date de la question au lieu du
+  premier jour du mois suivant, « 5 représentants » au lieu de 3 (un
+  nombre sans unité), un « non » tiré d'une comparaison à un seuil mal
+  faite. 4 des 7 réponses fausses à calcul sont de cette sorte.
+- **Les calculs restent le point faible** : aux 56 questions à calcul, la
+  version par défaut affiche 16 réponses, dont 7 fausses et 2 discutables ;
+  aux 137 autres, 40 réponses, dont 6 erreurs (1 fausse, 5 inventées) et
+  3 discutables.
+- **La version par défaut, sur ce jeu neuf** : 13 erreurs relues sur 56
+  réponses affichées (9 sur 42 sur fp-c3), et 41 réponses justes sur 113.
+  Sur quatre jeux neufs écrits de la même façon, les erreurs relues sont
+  de 5, 10, 9 et 13 : un jeu de 200 questions ne suffit pas à lire un
+  écart de quelques erreurs.
+- Le comptage automatique compte justes 5 réponses discutables, et
+  erronées 2 réponses correctes, dont une qui donne le plafond d'une
+  indemnité sans inventer le montant demandé.
+- Le temps par question (2,4 s en moyenne, 4,2 s pour neuf questions sur
+  dix) est plus long que sur fp-c3 (1,9 s) : le contrôle strict n'appelle
+  pas le modèle, l'écart vient du jeu et de la passe.
+
+Décision : **contrôle strict disponible en option, défaut inchangé
+(`accepter`) pour l'instant.** C'est un compromis entre erreurs et
+couverture : `ecarter` retire 4 erreurs sur 13 et 5 réponses correctes sur
+38 ; `signaler` garde toutes les réponses mais en marque 10, dont la moitié
+sont fausses, inventées ou discutables. Le jeu fp-c4 est désormais vu.
+
+Reproduire : `rag-local evaluer --embeddings bge-m3 --documents-evaluation
+corpus/fonction-publique/documents --questions
+corpus/fonction-publique/questions/controle-4.jsonl --prudence couverture
+--valeurs-calculees signaler --details` ; les réponses marquées sont
+listées dans le détail (« valeurs calculées (…) »). Avec `--prudence non`
+pour la première ligne.
 
 ## 6 décembre 2026 (soir) : relecture indépendante des chiffres publiés
 

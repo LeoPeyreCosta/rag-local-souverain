@@ -56,6 +56,7 @@ Les 37 fiches des dossiers N19978 et N431 sont identiques à celles de
 | `questions/controle.jsonl` | 195 questions (113 avec réponse, 82 sans), mesurées une seule fois, sur une configuration figée |
 | `questions/controle-2.jsonl` | 195 questions (113 avec réponse, 82 sans), écrites après la mesure de `controle.jsonl` (voir plus bas), mesurées une seule fois, sur une configuration figée |
 | `questions/controle-3.jsonl` | 197 questions (115 avec réponse, dont 57 à calcul ; 82 sans, dont 19 où le calcul est impossible), centrées sur les calculs et les dates (voir plus bas), mesurées une seule fois, sur une configuration figée |
+| `questions/controle-4.jsonl` | 193 questions (113 avec réponse, dont 56 à calcul ; 80 sans, dont 20 où le calcul est impossible), écrites comme le troisième jeu (voir plus bas), mesurées une seule fois, sur une configuration figée |
 
 Les deux premiers jeux ont été écrits le 4 décembre 2026, au format du corpus fictif
 (voir [`../README.md`](../README.md)). Les fiches ont été réparties en
@@ -214,3 +215,48 @@ Les décomptes ci-dessus sont ceux d'après la relecture. Le groupe
   fiche donne une liste sans dire qu'elle est complète.
 - Les questions à calcul sont plus difficiles que celles des deux premiers
   jeux : les chiffres des trois jeux ne se comparent pas directement.
+
+## Quatrième jeu de contrôle
+
+`questions/controle-4.jsonl` a été écrit et relu du 6 au 10 décembre 2026 pour
+mesurer un contrôle plus strict des valeurs calculées par le modèle. Il suit
+la même consigne que le troisième jeu : mêmes quatre groupes de fiches, la
+même répartition (par groupe, 14 questions « à calcul » sur 28 avec réponse,
+et 5 questions sans réponse « calcul impossible » sur 22), un nouveau
+rédacteur et un nouveau relecteur par groupe, sans accès au code, aux
+résultats, aux erreurs des modèles ni aux dossiers de rédaction des jeux
+précédents. Les rédacteurs devaient lire les questions des jeux existants,
+troisième jeu compris, pour ne pas interroger les mêmes faits.
+
+Le jeu a été versé dans le dépôt avant le code qu'il mesure. Celui qui
+règle le programme n'a pas lu les questions avant la mesure ; les comptes
+rendus des rédacteurs et des relecteurs ne donnaient que des décomptes et
+des identifiants. Trois rédacteurs et un relecteur ont été interrompus par
+une coupure de l'outil, puis ont repris leur travail là où il s'était
+arrêté.
+
+**Relecture**, faite comme pour les jeux précédents (recherches d'absence et
+calculs refaits deux fois par le relecteur ; les 56 calculs ont été
+trouvés justes) :
+- **39 questions corrigées** : surtout des mots-clés trop sévères (25) ou
+  trop permissifs (5) ; 5 questions précisées (une condition, un statut ou
+  une situation que la question ne disait pas), 2 preuves complétées, et 2
+  questions dont le résultat dépendait de la façon de compter un délai
+  (l'une reprise, l'autre dont les mots-clés acceptent les deux décomptes) ;
+- **6 questions remplacées** par une question de la même sorte : 5
+  demandaient un fait déjà demandé dans un autre jeu, 1 question sans
+  réponse avait une réponse qui se déduisait des fiches ;
+- **7 questions retirées** : leur réponse se déduisait d'une règle générale
+  ou d'une liste présentée comme complète, ou figurait en partie dans une
+  autre fiche ;
+- **1 question changée** de « sans réponse » en « avec réponse ».
+
+Les décomptes ci-dessus sont ceux d'après la relecture.
+
+**Limites.**
+- Le groupe le plus relu a perdu 5 questions sans réponse sur 22 : ces
+  questions sont les plus difficiles à écrire sur des fiches déjà très
+  interrogées, et le jeu en compte moins que les précédents (80 au lieu
+  de 82).
+- Comme pour le troisième jeu, les chiffres ne se comparent pas
+  directement à ceux des deux premiers jeux.

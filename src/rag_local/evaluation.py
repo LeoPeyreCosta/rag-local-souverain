@@ -39,12 +39,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .calculs import valeurs_non_retrouvees
+from .calculs import valeurs_calculees, valeurs_non_retrouvees
 from .index import Index, Passage
 from .ollama import Modeles
 from .reponse import (
     CONSIGNE,
     PRUDENCES,
+    VALEURS_CALCULEES,
     appuyer,
     autre_cas,
     controler,
@@ -151,6 +152,10 @@ class MesureReponses:
     ecartees_erronees: int = 0
     couvertures_jugees: int = 0  # réponses appuyées passées au juge de couverture
     duree_couverture_s: float = 0.0
+    # valeurs calculées par le modèle (voir reponse.VALEURS_CALCULEES) : réponses données qui en contiennent
+    valeurs: str = "accepter"
+    calculees_justes: int = 0
+    calculees_erronees: int = 0
 
     @property
     def erronees(self) -> int:
@@ -160,7 +165,7 @@ class MesureReponses:
 def mesurer_reponses(
     questions: list[dict], index: Index, modeles: Modeles, k: int = 4, appui: bool = True,
     controle: bool = True, contexte: int = 0, journal: Callable[[str], None] | None = None,
-    citation_avant: str = "non", consigne: str = CONSIGNE, prudence: str = "non",
+    citation_avant: str = "non", consigne: str = CONSIGNE, prudence: str = "non", valeurs: str = "accepter",
 ) -> MesureReponses:
     """Pose chaque question et classe la réponse. ``journal`` reçoit, au fil
     de l'eau, une ligne par question : son verdict, sa durée, la question et
@@ -173,11 +178,16 @@ def mesurer_reponses(
     ou qui dit elle-même que les extraits n'en parlent pas, est écartée ; à
     « couverture », aussi une réponse dont la phrase ne couvre pas le cas de la
     question (voir reponse.couvre). Une réponse écartée est montrée comme un
-    refus, et comptée comme tel."""
+    refus, et comptée comme tel. ``valeurs`` : ce que fait la prudence d'une
+    réponse qui donne une valeur calculée par le modèle (voir
+    reponse.VALEURS_CALCULEES) ; dans les trois cas, ces réponses sont listées
+    dans le détail, pour chiffrer les autres modes sur la même passe."""
     if prudence not in PRUDENCES:
         raise ValueError(f"prudence : {prudence!r}, attendu {', '.join(PRUDENCES)}")
+    if valeurs not in VALEURS_CALCULEES:
+        raise ValueError(f"valeurs calculées : {valeurs!r}, attendu {', '.join(VALEURS_CALCULEES)}")
     appui = appui or prudence != "non"
-    mesure = MesureReponses(index.modele_embeddings, prudence=prudence)
+    mesure = MesureReponses(index.modele_embeddings, prudence=prudence, valeurs=valeurs)
     largeur = len(str(len(questions)))
     for numero, question in enumerate(questions, start=1):
         depart = debut_question = time.perf_counter()
@@ -197,6 +207,7 @@ def mesurer_reponses(
 
         citation, trouve, cite, passage, section, autre = "", None, "", "", "", ""
         non_retrouvees: list[str] = []
+        calculees: list[str] = []
         if appui and not refus:
             depart = time.perf_counter()
             if citation_avant != "non":
@@ -213,11 +224,13 @@ def mesurer_reponses(
                 if prudence != "non" and not motif_d_ecart(prudence, texte, trouve):
                     autre = autre_cas(question["question"], section, index.textes.get(lu.source, ""))
                 if prudence != "non" and not motif_d_ecart(prudence, texte, trouve, autre=autre):
-                    non_retrouvees = valeurs_non_retrouvees(question["question"], texte, cite,
-                                                            connu_de(index, recherche, lu))
+                    connu = connu_de(index, recherche, lu)
+                    non_retrouvees = valeurs_non_retrouvees(question["question"], texte, cite, connu)
+                    calculees = valeurs_calculees(question["question"], texte, connu)
         couverte = True
         if prudence == "couverture" and trouve and not motif_d_ecart(prudence, texte, trouve, autre=autre,
-                                                                     non_retrouvees=non_retrouvees):
+                                                                     non_retrouvees=non_retrouvees,
+                                                                     calculees=calculees, valeurs=valeurs):
             depart = time.perf_counter()
             couverte, raison = juger_couverture(question["question"], texte, cite, modeles, section)
             mesure.couvertures_jugees += 1
@@ -226,8 +239,19 @@ def mesurer_reponses(
             # une réponse qui contient le bon chiffre au milieu d'une affirmation fausse.
             etat = ("juste" if juste else "erronée") + (", acceptée" if couverte else ", écartée")
             mesure.appuis.append(f"couverture : {etat} — {resume} | {section} | « {cite} » | juge : {raison}")
-        pourquoi = motif_d_ecart(prudence, texte, trouve, couverte, autre, non_retrouvees)
+        pourquoi = motif_d_ecart(prudence, texte, trouve, couverte, autre, non_retrouvees, calculees, valeurs)
         ecartee = bool(pourquoi)
+        marque_calcul = ""
+        if calculees:
+            # Pour chiffrer les trois modes sur une même passe : chaque réponse qui donne une valeur
+            # calculée, ce qu'elle vaut aux mots-clés et ce qu'en a fait la prudence.
+            sort = "écartée" if ecartee else "signalée" if valeurs == "signaler" else "donnée"
+            mesure.appuis.append(f"valeurs calculées ({' ; '.join(calculees)}) : "
+                                 f"{'juste' if juste else 'erronée'}, {sort} — {resume}")
+            if not ecartee:
+                mesure.calculees_justes += juste
+                mesure.calculees_erronees += not juste
+                marque_calcul = ", valeur calculée" + (" signalée" if valeurs == "signaler" else "")
         if ecartee:
             mesure.ecartees_justes += juste
             mesure.ecartees_erronees += not juste
@@ -293,7 +317,8 @@ def mesurer_reponses(
         mesure.duree_totale_s += ecoule
         if journal:
             duree = f"{ecoule:.1f}".replace(".", ",")
-            journal(f"[{numero:>{largeur}}/{len(questions)}] {question['id']} : {verdict}{etat_appui} ({duree} s)\n"
+            journal(f"[{numero:>{largeur}}/{len(questions)}] {question['id']} : {verdict}{etat_appui}{marque_calcul} "
+                    f"({duree} s)\n"
                     f"    {_court(question['question'])}\n    → {_court(texte)}")
     return mesure
 
@@ -381,6 +406,19 @@ def tableau_prudence(mesures: list[MesureReponses]) -> str:
         jugees = m.couvertures_jugees
         duree = f"{m.duree_couverture_s / jugees:.1f} s".replace(".", ",") if jugees else "–"
         lignes.append(f"| {m.modele} | {m.prudence} | {m.ecartees_justes} | {m.ecartees_erronees} | {duree} |")
+    return "\n".join(lignes)
+
+
+def tableau_valeurs_calculees(mesures: list[MesureReponses]) -> str:
+    """Les réponses données qui contiennent une valeur calculée par le modèle (aux mots-clés) : celles
+    que le mode « signaler » signale, et que le mode « ecarter » aurait écartées."""
+    lignes = [
+        "| Embeddings | Valeurs calculées | Réponses données avec une valeur calculée : justes "
+        "| fausses ou inventées |",
+        "|---|---|---|---|",
+    ]
+    for m in mesures:
+        lignes.append(f"| {m.modele} | {m.valeurs} | {m.calculees_justes} | {m.calculees_erronees} |")
     return "\n".join(lignes)
 
 

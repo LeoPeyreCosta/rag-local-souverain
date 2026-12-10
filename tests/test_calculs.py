@@ -1,4 +1,4 @@
-from rag_local.calculs import calculable, convertir, dates, quantites, valeurs_non_retrouvees
+from rag_local.calculs import calculable, convertir, dates, quantites, valeurs_calculees, valeurs_non_retrouvees
 
 
 def test_quantites_et_dates():
@@ -48,3 +48,21 @@ def test_date_calculee_retrouvee_ou_non():
     # Une date de la question ou des documents n'a pas été calculée.
     assert valeurs_non_retrouvees("Je pars le 3 juin 2026.", "Votre départ du 3 juin est validé.", "") == []
     assert valeurs_non_retrouvees("Quand ?", "Le 1er janvier 2027.", "", "Applicable au 1er janvier 2027.") == []
+
+
+def test_toute_valeur_calculee_par_le_modele():
+    # Le contrôle strict : une valeur absente de la question et des documents a été calculée par le
+    # modèle, même quand le code sait refaire le calcul.
+    question = "J'ai effectué 18 ans de services actifs : à quel âge puis-je partir ?"
+    fiche = "L'âge de départ de 60 ans est abaissé du tiers de la durée des services actifs."
+    assert valeurs_non_retrouvees(question, "Vous pouvez partir à 54 ans.", fiche, fiche) == []
+    assert valeurs_calculees(question, "Vous pouvez partir à 54 ans.", fiche) == ["54 ans"]
+    assert valeurs_calculees(question, "Vous partez à 60 ans moins 6 ans, soit 54 ans.", fiche) == ["6 ans", "54 ans"]
+    # Une valeur de la question ou des documents, ou une conversion exacte, n'est pas un calcul.
+    assert valeurs_calculees(question, "L'âge de 60 ans est abaissé pour vos 18 ans de services.", fiche) == []
+    assert valeurs_calculees("J'ai travaillé 2 ans.", "Soit 24 mois de services.", "") == []
+    # Les dates aussi : celle de la question n'est pas calculée, celle qu'on en déduit l'est.
+    question = "Mon arrêt a commencé le 10 avril 2026 : jusqu'à quand puis-je le prolonger ?"
+    assert valeurs_calculees(question, "Jusqu'au 10 mai 2026.", "Pendant un mois.") == ["10 mai 2026"]
+    assert valeurs_calculees(question, "Depuis le 10 avril.", "Pendant un mois.") == []
+    assert valeurs_calculees("Quand ?", "Le 1er janvier 2027.", "Applicable au 1er janvier 2027.") == []

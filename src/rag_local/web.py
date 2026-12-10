@@ -32,12 +32,14 @@ from .ollama import ClientOllama, Modeles
 from .reponse import (
     PRUDENCES,
     REFUS,
+    VALEURS_CALCULEES,
     controler,
     est_un_refus,
     lire_consigne,
     motif_lisible,
     rechercher,
     repondre,
+    valeurs_a_signaler,
     verifier,
 )
 
@@ -81,6 +83,9 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
     prudence = reglages.prudence
     if prudence not in PRUDENCES:
         raise ValueError(f"RAG_PRUDENCE : {prudence!r}, attendu {', '.join(PRUDENCES)}")
+    valeurs = reglages.valeurs_calculees
+    if valeurs not in VALEURS_CALCULEES:
+        raise ValueError(f"RAG_VALEURS_CALCULEES : {valeurs!r}, attendu {', '.join(VALEURS_CALCULEES)}")
     indexation = threading.Lock()
 
     application = FastAPI(title="RAG local", docs_url=None, redoc_url=None, openapi_url=None)
@@ -145,7 +150,7 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                 refus = est_un_refus(reponse)
                 if not refus:
                     yield _ligne({"type": "verification"})
-                verification = verifier(question, recherche, reponse, modeles, index, prudence, consigne)
+                verification = verifier(question, recherche, reponse, modeles, index, prudence, consigne, valeurs)
                 if prudence != "non":
                     yield _ligne({"type": "texte", "contenu": REFUS if verification.motif else reponse})
                 appui = verification.appui
@@ -158,6 +163,7 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                             "type": "appui", "trouve": True, "rang": appui.rang, "debut": appui.debut,
                             "fin": appui.fin, "section": verification.section,
                             "absents": controler(question, passage, modeles) if reglages.controle_mots else [],
+                            "calculees": valeurs_a_signaler(verification, valeurs),
                         })
                     else:
                         yield _ligne({"type": "appui", "trouve": False})

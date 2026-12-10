@@ -16,6 +16,7 @@ from rag_local.evaluation import (
     tableau_controle_seul,
     tableau_prudence,
     tableau_reponses,
+    tableau_valeurs_calculees,
 )
 from rag_local.index import Index, Passage
 from rag_local.reponse import (
@@ -44,6 +45,8 @@ from rag_local.reponse import (
     repondre_en_citant,
     sans_gras,
     section_citee,
+    signalement,
+    valeurs_a_signaler,
     verifier,
 )
 
@@ -444,6 +447,14 @@ def test_motif_d_ecart():
     assert motif_d_ecart("appui", "27 jours.", appui, non_retrouvees=["27 jours"]) == "valeur non retrouvée"
     assert motif_d_ecart("appui", "27 jours.", appui, autre="partie État", non_retrouvees=["27 jours"]) == (
         "phrase d'un autre cas")
+    # Valeur calculée que le code sait refaire : écartée seulement par le contrôle strict « ecarter ».
+    assert motif_d_ecart("couverture", "27 jours.", appui, calculees=["27 jours"]) == ""
+    assert motif_d_ecart("couverture", "27 jours.", appui, calculees=["27 jours"], valeurs="signaler") == ""
+    assert motif_d_ecart("appui", "27 jours.", appui, calculees=["27 jours"], valeurs="ecarter") == (
+        "valeur calculée par le modèle")
+    assert motif_d_ecart("appui", "27 jours.", appui, non_retrouvees=["27 jours"], calculees=["27 jours"],
+                         valeurs="ecarter") == "valeur non retrouvée"
+    assert motif_d_ecart("non", "27 jours.", appui, calculees=["27 jours"], valeurs="ecarter") == ""
 
 
 def test_phrase_d_un_autre_cas():
@@ -506,6 +517,67 @@ def test_reponse_ecartee_quand_le_calcul_ne_se_retrouve_pas():
     assert juste.motif == "" and juste.non_retrouvees == [] and juste.jugee
     sans = verifier(question, recherche, "Vous pouvez partir à 52 ans.", modeles, index, "non")
     assert sans.motif == "" and sans.non_retrouvees == []
+
+
+def test_controle_strict_des_valeurs_calculees():
+    texte = "# Retraite\n\nL'âge de départ de 60 ans est abaissé du tiers de la durée des services actifs."
+    phrase = "L'âge de départ de 60 ans est abaissé du tiers de la durée des services actifs."
+    modeles = ModelesFactices("age depart ans services actifs tiers partir", citation=lambda msgs: phrase)
+    index, _ = Index.construire([("retraite.md", texte)], modeles, taille=200, chevauchement=0)
+    question = "J'ai effectué 18 ans de services actifs : à quel âge puis-je partir ?"
+    recherche = rechercher(question, index, modeles, 4)
+    reponse = "Vous pouvez partir à 54 ans."  # calcul juste, que le code sait refaire
+    accepte = verifier(question, recherche, reponse, modeles, index, "couverture")
+    assert accepte.motif == "" and accepte.calculees == ["54 ans"] and accepte.jugee
+    assert valeurs_a_signaler(accepte, "accepter") == []
+    signale = verifier(question, recherche, reponse, modeles, index, "couverture", valeurs="signaler")
+    assert signale.motif == "" and signale.jugee and valeurs_a_signaler(signale, "signaler") == ["54 ans"]
+    assert signalement(["54 ans"]).startswith("la réponse donne une valeur calculée par le modèle (54 ans)")
+    ecarte = verifier(question, recherche, reponse, modeles, index, "couverture", valeurs="ecarter")
+    assert ecarte.motif == "valeur calculée par le modèle" and not ecarte.jugee  # écartée sans juge
+    assert motif_lisible(ecarte).endswith("les documents ne la donnent pas telle quelle (54 ans)")
+    assert valeurs_a_signaler(ecarte, "signaler") == []  # une réponse écartée n'est pas montrée
+    # Une valeur écrite dans la fiche n'est pas calculée : rien à signaler ni à écarter.
+    tel_quel = verifier(question, recherche, "L'âge de départ est de 60 ans.", modeles, index, "couverture",
+                        valeurs="ecarter")
+    assert tel_quel.motif == "" and tel_quel.calculees == []
+    with pytest.raises(ValueError):
+        verifier(question, recherche, reponse, modeles, index, "couverture", valeurs="refuser")
+
+
+def test_mesure_des_valeurs_calculees():
+    texte = "# Retraite\n\nL'âge de départ de 60 ans est abaissé du tiers de la durée des services actifs."
+    phrase = "L'âge de départ de 60 ans est abaissé du tiers de la durée des services actifs."
+    questions = [
+        {"id": "r1", "question": "J'ai effectué 18 ans de services actifs : à quel âge puis-je partir ?",
+         "preuve": "abaissé du tiers de la durée des services actifs", "mots_cles": [["54 ans"]]},
+        {"id": "r2", "question": "J'ai effectué 12 ans de services actifs : à quel âge puis-je partir ?",
+         "preuve": "abaissé du tiers de la durée des services actifs", "mots_cles": [["56 ans"]]},
+        {"id": "r3", "question": "Quel est l'âge de départ sans services actifs ?",
+         "preuve": "L'âge de départ de 60 ans", "mots_cles": [["60 ans"]]},
+    ]
+    reponses = {"18": ["Vous pouvez partir à 54 ans."], "12": ["Vous pouvez partir à 48 ans."],
+                "sans": ["L'âge de départ est de 60 ans."]}
+    modeles = ModelesFactices(
+        "age depart ans services actifs tiers partir",
+        reponse=lambda msgs: next(r for cle, r in reponses.items() if cle in question_posee(msgs)),
+        citation=lambda msgs: phrase,
+    )
+    index, _ = Index.construire([("retraite.md", texte)], modeles, taille=200, chevauchement=0)
+    # r2 : 48 ans (60 − 12), calcul refait par le code, mais faux. Le contrôle des calculs le laisse passer ;
+    # le contrôle strict le signale, ou l'écarte, avec la réponse juste de r1.
+    signale = mesurer_reponses(questions, index, modeles, k=1, controle=False, prudence="couverture",
+                               valeurs="signaler")
+    assert (signale.justes, signale.fausses) == (2, 1)
+    assert (signale.calculees_justes, signale.calculees_erronees) == (1, 1)
+    assert any(a.startswith("valeurs calculées (48 ans) : erronée, signalée — r2") for a in signale.appuis)
+    assert "| faux | signaler | 1 | 1 |" in tableau_valeurs_calculees([signale])
+    ecarte = mesurer_reponses(questions, index, modeles, k=1, controle=False, prudence="couverture",
+                              valeurs="ecarter")
+    assert (ecarte.justes, ecarte.fausses, ecarte.refus_a_tort) == (1, 0, 2)
+    assert (ecarte.ecartees_justes, ecarte.ecartees_erronees) == (1, 1)
+    assert (ecarte.calculees_justes, ecarte.calculees_erronees) == (0, 0)
+    assert any(a.startswith("valeurs calculées (54 ans) : juste, écartée — r1") for a in ecarte.appuis)
 
 
 def test_controle_mesure_seul(documents, modeles):

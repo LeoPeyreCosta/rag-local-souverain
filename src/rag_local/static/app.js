@@ -163,6 +163,19 @@ function afficherAppui(evenement) {
       "Vérifiez que la réponse s'applique bien à votre question.";
     zone.append(alerte);
   }
+  // Une valeur que le modèle a calculée lui-même (RAG_VALEURS_CALCULEES=signaler) :
+  // les documents ne la donnent pas telle quelle, l'agent refait le calcul.
+  const calculees = evenement.calculees || [];
+  if (calculees.length) {
+    zone.classList.add("a-verifier");
+    const alerte = document.createElement("p");
+    alerte.className = "avertissement";
+    alerte.textContent =
+      `Attention : la réponse donne une valeur calculée par le modèle (${calculees.join(", ")}) : ` +
+      "les documents ne la donnent pas telle quelle. Refaites le calcul à partir de la phrase citée " +
+      "avant de vous en servir.";
+    zone.append(alerte);
+  }
 
   // Dans la liste des passages : surligner la phrase.
   const li = element("sources").children[evenement.rang - 1];
@@ -201,8 +214,8 @@ function texteAppui() {
   const intro = zone.querySelector("p");
   const citation = zone.querySelector("blockquote");
   if (!intro || !citation) return zone.textContent;
-  const alerte = zone.querySelector(".avertissement");
-  return `${intro.textContent} « ${citation.textContent} »${alerte ? ` ${alerte.textContent}` : ""}`;
+  const alertes = Array.from(zone.querySelectorAll(".avertissement"), (alerte) => ` ${alerte.textContent}`);
+  return `${intro.textContent} « ${citation.textContent} »${alertes.join("")}`;
 }
 
 // Le texte de la réponse, tel que reçu du serveur.

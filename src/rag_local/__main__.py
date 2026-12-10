@@ -28,11 +28,13 @@ from .evaluation import (
     tableau_controle_seul,
     tableau_recherche,
     tableau_reponses,
+    tableau_valeurs_calculees,
 )
 from .index import Index
 from .ollama import ClientOllama, est_installe
 from .reponse import (
     PRUDENCES,
+    VALEURS_CALCULEES,
     REFUS,
     avertissement,
     controler,
@@ -42,6 +44,8 @@ from .reponse import (
     rechercher,
     repondre,
     sans_gras,
+    signalement,
+    valeurs_a_signaler,
     verifier,
 )
 
@@ -107,6 +111,9 @@ def _demander(args: argparse.Namespace) -> None:
     prudence = args.prudence or reglages.prudence
     if prudence not in PRUDENCES:
         sys.exit(f"RAG_PRUDENCE : {prudence!r}, attendu {', '.join(PRUDENCES)}")
+    valeurs = args.valeurs_calculees or reglages.valeurs_calculees
+    if valeurs not in VALEURS_CALCULEES:
+        sys.exit(f"RAG_VALEURS_CALCULEES : {valeurs!r}, attendu {', '.join(VALEURS_CALCULEES)}")
     recherche = rechercher(args.question, index, client, reglages.nb_passages, reglages.contexte)
     texte = []
     print()
@@ -119,7 +126,7 @@ def _demander(args: argparse.Namespace) -> None:
         if prudence == "non":
             print(sans_gras(morceau), end="", flush=True)
     reponse = "".join(texte)
-    verification = verifier(args.question, recherche, reponse, client, index, prudence, consigne)
+    verification = verifier(args.question, recherche, reponse, client, index, prudence, consigne, valeurs)
     if prudence != "non":
         print("\r" + " " * 42 + "\r", end="")
         print(REFUS if verification.motif else sans_gras(reponse).strip(), end="")
@@ -136,6 +143,9 @@ def _demander(args: argparse.Namespace) -> None:
             absents = controler(args.question, passage.texte, client) if args.controle else []
             if absents:
                 print(f"Attention : {avertissement(absents)}\n")
+            calculees = valeurs_a_signaler(verification, valeurs)
+            if calculees:
+                print(f"Attention : {signalement(calculees)}\n")
         else:
             print("Réponse non vérifiée : aucune phrase des passages n'a pu lui être rattachée.\n")
     else:
@@ -195,10 +205,11 @@ def _evaluer(args: argparse.Namespace) -> None:
             if journal:
                 journal(f"Réponses : {len(questions)} questions, modèle {client.modele_llm}, "
                         f"contexte {args.contexte} caractères, citation avant la réponse : {args.citation_avant}, "
-                        f"consigne : {fichier_consigne or 'celle du programme'}, prudence : {args.prudence}")
+                        f"consigne : {fichier_consigne or 'celle du programme'}, prudence : {args.prudence}, "
+                        f"valeurs calculées : {args.valeurs_calculees}")
             reponses.append(mesurer_reponses(questions, index, client, reglages.nb_passages,
                                              not args.sans_appui, not args.sans_controle, args.contexte, journal,
-                                             args.citation_avant, consigne, args.prudence))
+                                             args.citation_avant, consigne, args.prudence, args.valeurs_calculees))
     avec = sum(1 for q in questions if q["preuve"])
     print(f"{len(questions)} questions ({avec} avec réponse dans les documents), "
           f"{len(documents)} documents, {len(index.passages)} passages\n")
@@ -218,6 +229,8 @@ def _evaluer(args: argparse.Namespace) -> None:
         if args.prudence != "non":
             print()
             print(tableau_prudence(reponses))
+            print()
+            print(tableau_valeurs_calculees(reponses))
     if controles:
         print(f"\nContrôle seul : {len(deplacees)} questions déplacées\n")
         print(tableau_controle_seul(controles))
@@ -256,6 +269,9 @@ def main(argv: list[str] | None = None) -> None:
                    help="contrôler les mots de la question (essai, voir le README ; désactivé par défaut)")
     p.add_argument("--prudence", choices=list(PRUDENCES),
                    help="écarter les réponses non vérifiées (défaut : RAG_PRUDENCE, voir le README)")
+    p.add_argument("--valeurs-calculees", choices=list(VALEURS_CALCULEES),
+                   help="réponse qui donne une valeur calculée par le modèle : l'accepter si le calcul est refait, "
+                        "la signaler ou l'écarter (défaut : RAG_VALEURS_CALCULEES, voir le README)")
     p.set_defaults(f=_demander)
     p = sous.add_parser("serveur", parents=[commun], help="lancer l'interface web")
     p.add_argument("--hote", default="127.0.0.1")
@@ -282,6 +298,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--prudence", choices=list(PRUDENCES), default=Reglages().prudence,
                    help="écarter les réponses sans phrase d'appui retrouvée (« appui »), ou dont la phrase ne "
                         "couvre pas le cas posé (« couverture ») ; défaut : RAG_PRUDENCE")
+    p.add_argument("--valeurs-calculees", choices=list(VALEURS_CALCULEES), default=Reglages().valeurs_calculees,
+                   help="réponse qui donne une valeur calculée par le modèle : l'accepter si le calcul est refait, "
+                        "la signaler ou l'écarter ; défaut : RAG_VALEURS_CALCULEES")
     p.add_argument("--hybride", action="store_true",
                    help="essai : mesurer la recherche fusionnée par le sens et par les mots (voir HISTORIQUE.md)")
     p.add_argument("--deplacees", help="questions déplacées : mesurer le contrôle seul (voir corpus/README.md)")

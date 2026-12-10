@@ -26,7 +26,7 @@ from datetime import date
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from .calculs import valeurs_non_retrouvees
+from .calculs import valeurs_calculees, valeurs_non_retrouvees
 from .documents import avec_fil, elargir, fil_des_titres
 from .index import Index, Passage
 from .ollama import Modeles
@@ -446,6 +446,13 @@ def appuyer(
 
 PRUDENCES = ("non", "appui", "couverture")
 
+#: Ce que fait la prudence d'une réponse qui donne une valeur calculée par le
+#: modèle (voir ``calculs.valeurs_calculees``) que le code sait refaire :
+#: « accepter » (le calcul refait suffit), « signaler » (la réponse est donnée
+#: avec un avertissement) ou « ecarter » (la réponse devient le refus). Une
+#: valeur que le code ne sait pas refaire est écartée dans les trois cas.
+VALEURS_CALCULEES = ("accepter", "signaler", "ecarter")
+
 #: Une réponse qui dit elle-même que les extraits ne parlent pas de ce qui est
 #: demandé tire sa conclusion de leur silence (« Non, … Les extraits ne
 #: mentionnent pas de report pour les RTT ») : avec la prudence, elle est
@@ -609,12 +616,14 @@ def couvre(question: str, reponse: str, phrase: str, modeles: Modeles, section: 
 
 def motif_d_ecart(
     prudence: str, reponse: str, appui: Appui | None, couverte: bool = True, autre: str = "",
-    non_retrouvees: Iterable[str] = (),
+    non_retrouvees: Iterable[str] = (), calculees: Iterable[str] = (), valeurs: str = "accepter",
 ) -> str:
     """Pourquoi la prudence écarte une réponse (vide si elle est donnée).
     ``autre`` : pourquoi la phrase citée vise un autre cas (voir ``autre_cas``) ;
     ``non_retrouvees`` : les valeurs calculées que le code ne retrouve pas
-    (voir ``calculs.valeurs_non_retrouvees``) ;
+    (voir ``calculs.valeurs_non_retrouvees``) ; ``calculees`` : toutes les
+    valeurs calculées par le modèle, écartées si ``valeurs`` vaut « ecarter »
+    (voir ``VALEURS_CALCULEES``) ;
     ``couverte`` : verdict du juge, avec la prudence « couverture »."""
     if prudence == "non" or est_un_refus(reponse):
         return ""
@@ -626,6 +635,8 @@ def motif_d_ecart(
         return "phrase d'un autre cas"
     if any(True for _ in non_retrouvees):
         return "valeur non retrouvée"
+    if valeurs == "ecarter" and any(True for _ in calculees):
+        return "valeur calculée par le modèle"
     if prudence == "couverture" and not couverte:
         return "phrase qui ne couvre pas le cas"
     return ""
@@ -641,6 +652,7 @@ class Verification:
     section: str = ""  # les titres dont il relève
     autre: str = ""  # pourquoi la phrase vise un autre cas que la question (voir ``autre_cas``)
     non_retrouvees: list[str] = field(default_factory=list)  # valeurs calculées que le code ne retrouve pas
+    calculees: list[str] = field(default_factory=list)  # toutes les valeurs calculées par le modèle
     jugee: bool = False
     couverte: bool = True
     lu: str = ""  # ce que le juge a compris de la réponse et de la phrase
@@ -649,13 +661,16 @@ class Verification:
 
 def verifier(
     question: str, recherche: Recherche, reponse: str, modeles: Modeles, index: Index, prudence: str = "non",
-    consigne: str = CONSIGNE,
+    consigne: str = CONSIGNE, valeurs: str = "accepter",
 ) -> Verification:
-    """Appui, puis, selon la prudence, cas de la phrase citée, juge de
-    couverture et décision de donner ou d'écarter la réponse (voir
-    ``motif_d_ecart``). Un refus n'est pas vérifié."""
+    """Appui, puis, selon la prudence, cas de la phrase citée, valeurs
+    calculées, juge de couverture et décision de donner ou d'écarter la
+    réponse (voir ``motif_d_ecart`` et ``VALEURS_CALCULEES``). Un refus n'est
+    pas vérifié."""
     if prudence not in PRUDENCES:
         raise ValueError(f"prudence : {prudence!r}, attendu {', '.join(PRUDENCES)}")
+    if valeurs not in VALEURS_CALCULEES:
+        raise ValueError(f"valeurs calculées : {valeurs!r}, attendu {', '.join(VALEURS_CALCULEES)}")
     v = Verification()
     if est_un_refus(reponse):
         return v
@@ -667,12 +682,15 @@ def verifier(
         if prudence != "non" and not motif_d_ecart(prudence, reponse, v.appui):
             v.autre = autre_cas(question, v.section, index.textes.get(passage.source, ""))
         if prudence != "non" and not motif_d_ecart(prudence, reponse, v.appui, autre=v.autre):
-            v.non_retrouvees = valeurs_non_retrouvees(question, reponse, v.cite, connu_de(index, recherche, passage))
+            connu = connu_de(index, recherche, passage)
+            v.non_retrouvees = valeurs_non_retrouvees(question, reponse, v.cite, connu)
+            v.calculees = valeurs_calculees(question, reponse, connu)
         if prudence == "couverture" and not motif_d_ecart(prudence, reponse, v.appui, autre=v.autre,
-                                                          non_retrouvees=v.non_retrouvees):
+                                                          non_retrouvees=v.non_retrouvees, calculees=v.calculees,
+                                                          valeurs=valeurs):
             v.jugee = True
             v.couverte, v.lu = juger_couverture(question, reponse, v.cite, modeles, v.section)
-    v.motif = motif_d_ecart(prudence, reponse, v.appui, v.couverte, v.autre, v.non_retrouvees)
+    v.motif = motif_d_ecart(prudence, reponse, v.appui, v.couverte, v.autre, v.non_retrouvees, v.calculees, valeurs)
     return v
 
 
@@ -691,6 +709,8 @@ MOTIFS_LISIBLES = {
     "valeur non retrouvée": "la réponse du modèle donne une date ou une valeur chiffrée que le programme ne retrouve "
                             "ni dans les documents, ni en refaisant le calcul à partir de votre question et de la "
                             "phrase citée",
+    "valeur calculée par le modèle": "la réponse du modèle donne une date ou une valeur chiffrée qu'il a calculée "
+                                     "lui-même : les documents ne la donnent pas telle quelle",
     "phrase qui ne couvre pas le cas":
         "la phrase citée par le modèle ne dit pas, pour votre cas, ce qu'affirmait sa réponse",
 }
@@ -704,7 +724,21 @@ def motif_lisible(verification: Verification) -> str:
         texte += f" ({verification.autre})"
     if verification.motif == "valeur non retrouvée" and verification.non_retrouvees:
         texte += f" ({', '.join(verification.non_retrouvees)})"
+    if verification.motif == "valeur calculée par le modèle" and verification.calculees:
+        texte += f" ({', '.join(verification.calculees)})"
     return texte
+
+
+def valeurs_a_signaler(verification: Verification, valeurs: str) -> list[str]:
+    """Les valeurs calculées par le modèle à signaler à l'agent avec la
+    réponse donnée (``valeurs`` à « signaler ») ; liste vide sinon."""
+    return verification.calculees if valeurs == "signaler" and not verification.motif else []
+
+
+def signalement(calculees: list[str]) -> str:
+    """Le message montré à l'agent quand la réponse donne une valeur calculée par le modèle."""
+    return (f"la réponse donne une valeur calculée par le modèle ({', '.join(calculees)}) : les documents ne "
+            "la donnent pas telle quelle. Refaites le calcul à partir de la phrase citée avant de vous en servir.")
 
 
 # ---------------------------------------------------------------- contrôle

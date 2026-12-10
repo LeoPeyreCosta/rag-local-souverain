@@ -185,6 +185,29 @@ def test_demander_avec_prudence(monkeypatch, commande, capsys):
     assert "Vous avez droit à 25 jours." in capsys.readouterr().out  # sans prudence, pas de juge
 
 
+def test_demander_signale_une_valeur_calculee(monkeypatch, commande, capsys):
+    class ModeleQuiCalcule(ClientFactice):
+        def __init__(self, *arguments):
+            super().__init__(*arguments)
+            self.reponse = lambda messages: ["En cumulant, vous avez droit à 50 jours."]
+
+    commande("indexer")
+    monkeypatch.setattr(cli, "ClientOllama", ModeleQuiCalcule)
+    capsys.readouterr()
+    commande("demander", "Combien de jours de congés ?", "--prudence", "couverture")
+    sortie = capsys.readouterr().out
+    assert "vous avez droit à 50 jours." in sortie and "valeur calculée" not in sortie  # 25 + 25, refait
+    commande("demander", "Combien de jours de congés ?", "--prudence", "couverture", "--valeurs-calculees", "signaler")
+    sortie = capsys.readouterr().out
+    assert "vous avez droit à 50 jours." in sortie
+    assert "Attention : la réponse donne une valeur calculée par le modèle (50 jours)" in sortie
+    monkeypatch.setenv("RAG_VALEURS_CALCULEES", "ecarter")
+    commande("demander", "Combien de jours de congés ?", "--prudence", "couverture")
+    sortie = capsys.readouterr().out
+    assert "vous avez droit à 50 jours." not in sortie and REFUS in sortie
+    assert "Réponse du modèle écartée : la réponse du modèle donne une date ou une valeur chiffrée qu'il a " in sortie
+
+
 def test_serveur_previent_s_il_est_ouvert_au_reseau(monkeypatch, commande, capsys):
     import uvicorn
 

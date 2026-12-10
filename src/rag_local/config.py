@@ -50,6 +50,10 @@ class Reglages:
     #: les passages. « couverture » par défaut : inventer coûte plus que se
     #: taire, au prix de réponses justes écartées (voir le README).
     prudence: str = field(default_factory=lambda: _env("RAG_PRUDENCE", "couverture"))
+    #: Réponse qui donne une valeur calculée par le modèle (voir
+    #: reponse.VALEURS_CALCULEES) : « accepter » si le code sait refaire le
+    #: calcul, « signaler » avec un avertissement, ou « ecarter ».
+    valeurs_calculees: str = field(default_factory=lambda: _env("RAG_VALEURS_CALCULEES", "accepter"))
     #: Nombre de passages donnés au modèle pour répondre.
     nb_passages: int = 4
     taille_passage: int = 500  # caractères

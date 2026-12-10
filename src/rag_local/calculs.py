@@ -8,7 +8,8 @@ calculée par le modèle. Le code essaie de la retrouver à partir des nombres
 et des dates de la question et de la phrase citée : une ou deux opérations,
 une date plus ou moins une durée, le premier jour du mois suivant. S'il n'y
 arrive pas, la valeur n'est pas vérifiée, et la prudence écarte la réponse
-(``valeurs_non_retrouvees``).
+(``valeurs_non_retrouvees``). Le contrôle strict part de toutes les valeurs
+calculées par le modèle, refaites ou non (``valeurs_calculees``).
 """
 
 from __future__ import annotations
@@ -191,14 +192,38 @@ def _ecrire_date(j: int, m: int, a: int | None) -> str:
     return f"{'1er' if j == 1 else j} {_MOIS_AFFICHES[m - 1]}" + (f" {a}" if a else "")
 
 
+def _annee_de(question: str, annee: int | None) -> int:
+    annees = [int(a) for a in re.findall(r"\b(20\d\d)\b", question)]
+    return max(annees) if annees else (annee or dt.date.today().year)
+
+
+def _date_connue(j: int, m: int, a: int | None, dates_connues: set[Date]) -> bool:
+    return any(j == x and m == y and (a is None or z is None or a == z) for x, y, z in dates_connues)
+
+
+def valeurs_calculees(question: str, reponse: str, connu: str = "", annee: int | None = None) -> list[str]:
+    """Les valeurs de la réponse (dates, nombres suivis d'une unité) qui ne figurent ni dans la question
+    ni dans ``connu`` (la fiche et les passages lus) : le modèle les a calculées, que le code sache ou
+    non refaire le calcul. Une conversion exacte d'une valeur connue (2 ans, 24 mois) n'en est pas une.
+    Le contrôle strict (« signaler » ou « écarter ») part de cette liste : un calcul que le code sait
+    refaire peut partir de la mauvaise règle ou des mauvais nombres."""
+    an = _annee_de(question, annee)
+    connues = convertir(quantites(question) | quantites(connu))
+    dates_connues = dates(question, an) | dates(connu, None)
+    calculees = [_ecrire_quantite(v, u) for v, u in sorted(quantites(reponse))
+                 if not any(_egal(v, x) and u == w for x, w in connues)]
+    calculees += [_ecrire_date(j, m, a) for j, m, a in sorted(dates(reponse, None), key=lambda d: (d[1], d[0], d[2] or 0))
+                  if not _date_connue(j, m, a, dates_connues)]
+    return calculees
+
+
 def valeurs_non_retrouvees(question: str, reponse: str, phrase: str, connu: str = "",
                            annee: int | None = None) -> list[str]:
     """Les valeurs de la réponse (dates, nombres suivis d'une unité) qui ne figurent ni dans la question
     ni dans ``connu`` (la fiche et les passages lus), et que le code ne sait pas recalculer à partir de
     la question et de la ``phrase`` citée. ``annee`` : celle des dates sans année de la question (par
     défaut la plus grande année qu'elle nomme, sinon l'année en cours)."""
-    annees = [int(a) for a in re.findall(r"\b(20\d\d)\b", question)]
-    an = max(annees) if annees else (annee or dt.date.today().year)
+    an = _annee_de(question, annee)
     connues = convertir(quantites(question) | quantites(connu))
     dates_connues = dates(question, an) | dates(connu, None)
     operandes = _nombres(question) | _nombres(phrase)
@@ -221,7 +246,7 @@ def valeurs_non_retrouvees(question: str, reponse: str, phrase: str, connu: str 
     mois = _mois_decales({(int(a), MOIS.index(m) + 1) for m, a in _MOIS_ANNEE.findall(_plat(question + "\n" + phrase))},
                          durees)
     for j, m, a in sorted(dates(reponse, None), key=lambda d: (d[1], d[0], d[2] or 0)):
-        if any(j == x and m == y and (a is None or z is None or a == z) for x, y, z in dates_connues):
+        if _date_connue(j, m, a, dates_connues):
             continue
         if any(j == d.day and m == d.month and (a is None or a == d.year) for d in mois):
             continue

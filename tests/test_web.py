@@ -128,7 +128,33 @@ def test_controle_des_mots_desactive_par_defaut(tmp_path, documents):
     assert appui["trouve"] is True and appui["absents"] == []
     reglages.controle_mots = True  # RAG_CONTROLE_MOTS=1
     appui = next(e for e in evenements(client.post("/api/question", json=question)) if e["type"] == "appui")
-    assert appui["absents"] == ["frère"]
+    assert appui["absents"] == ["frère"] and appui["calculees"] == []
+
+
+def test_la_page_signale_une_valeur_calculee(tmp_path):
+    dossier = tmp_path / "docs"
+    dossier.mkdir()
+    (dossier / "retraite.md").write_text(
+        "# Retraite\n\nL'âge de départ de 60 ans est abaissé du tiers de la durée des services actifs.",
+        encoding="utf-8")
+    reglages = Reglages()
+    reglages.dossier_documents = dossier
+    reglages.fichier_index = tmp_path / "index.json"
+    modeles = ModelesFactices(
+        "age depart ans services actifs tiers partir",
+        reponse=lambda msgs: ["Vous pouvez partir à 54 ans."],
+        citation=lambda msgs: "L'âge de départ de 60 ans est abaissé du tiers de la durée des services actifs.",
+    )
+    question = {"question": "J'ai effectué 18 ans de services actifs : à quel âge puis-je partir ?"}
+    assert reglages.valeurs_calculees == "accepter"  # par défaut, le calcul refait suffit
+    client = TestClient(creer_application(reglages, modeles))
+    client.post("/api/indexer")
+    appui = next(e for e in evenements(client.post("/api/question", json=question)) if e["type"] == "appui")
+    assert appui["calculees"] == []
+    reglages.valeurs_calculees = "signaler"  # RAG_VALEURS_CALCULEES=signaler
+    client = TestClient(creer_application(reglages, modeles))
+    appui = next(e for e in evenements(client.post("/api/question", json=question)) if e["type"] == "appui")
+    assert appui["calculees"] == ["54 ans"]
 
 
 def test_la_page_montre_ce_que_lit_le_modele(tmp_path):

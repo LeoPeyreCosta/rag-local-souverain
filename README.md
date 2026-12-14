@@ -238,7 +238,8 @@ refus, le texte entier des passages lus.
 Version mesurée : **ministral-3 8B** pour les réponses, avec la
 **prudence « couverture »**, son garde-fou « autre cas » et le contrôle
 des valeurs, l'avertissement sur les valeurs calculées par le modèle, et
-**bge-m3** pour la recherche, sur une RTX 3080. Mesurée avec le code du
+**bge-m3** pour la recherche, sur une RTX 3080 (10 Go ; voir
+[Quel matériel pour faire tourner ça ?](#quel-matériel-pour-faire-tourner-ça-)). Mesurée avec le code du
 commit `4a2718b` (10 décembre 2026, option `--valeurs-calculees signaler`,
 devenue le défaut après la mesure) ; le choix des réponses affichées est
 celui du commit `8860a7b`, l'avertissement s'y ajoute. Les versions précédentes et les essais
@@ -699,6 +700,12 @@ et sans doute dans une carte de 8 Go (non essayé).
 `mistral-nemo` 12B (7,1 Go) tient aussi dans 10 Go.
 Plus de mémoire permet des modèles plus gros ou plusieurs utilisateurs
 simultanés.
+
+**Des résultats liés à ce matériel.** Tous les résultats publiés ici ont été
+mesurés sur la machine de test (RTX 3080, 10 Go), avec des modèles de taille
+modeste qui tiennent dans sa mémoire. Sur une installation professionnelle,
+des modèles plus grands donneraient probablement de meilleurs résultats ; ce
+gain n'a pas été mesuré ici.
 
 | Usage | Matériel type | Mémoire | Prix indicatif | Ce que ça permet |
 |---|---|---|---|---|

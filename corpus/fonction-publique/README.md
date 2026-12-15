@@ -2,7 +2,7 @@
 
 205 fiches pratiques de service-public.gouv.fr sur la carrière, la
 rémunération, la santé, le temps de travail et la retraite des agents
-publics, avec trois jeux de questions. Il est six fois plus gros que le
+publics, avec six jeux de questions. Il est six fois plus gros que le
 corpus `service-public` (37 fiches), qu'il contient tel quel :
 - la recherche doit trouver le bon passage parmi 10 638, au lieu de 1 829 ;
 - beaucoup de fiches se ressemblent, une par fonction publique, sur le
@@ -57,6 +57,7 @@ Les 37 fiches des dossiers N19978 et N431 sont identiques à celles de
 | `questions/controle-2.jsonl` | 195 questions (113 avec réponse, 82 sans), écrites après la mesure de `controle.jsonl` (voir plus bas), mesurées une seule fois, sur une configuration figée |
 | `questions/controle-3.jsonl` | 197 questions (115 avec réponse, dont 57 à calcul ; 82 sans, dont 19 où le calcul est impossible), centrées sur les calculs et les dates (voir plus bas), mesurées une seule fois, sur une configuration figée |
 | `questions/controle-4.jsonl` | 193 questions (113 avec réponse, dont 56 à calcul ; 80 sans, dont 20 où le calcul est impossible), écrites comme le troisième jeu (voir plus bas), mesurées une seule fois, sur une configuration figée |
+| `questions/controle-5.jsonl` | 113 questions (76 avec réponse, dont 12 à calcul ; 37 sans, dont 4 où le calcul est impossible), pour mesurer un changement de la recherche (voir plus bas) ; versé avant ce changement, à mesurer une seule fois par version |
 
 Les deux premiers jeux ont été écrits le 4 décembre 2026, au format du corpus fictif
 (voir [`../README.md`](../README.md)). Les fiches ont été réparties en
@@ -260,3 +261,42 @@ Les décomptes ci-dessus sont ceux d'après la relecture.
   de 82).
 - Comme pour le troisième jeu, les chiffres ne se comparent pas
   directement à ceux des deux premiers jeux.
+
+## Cinquième jeu de contrôle
+
+`questions/controle-5.jsonl` a été écrit et relu le 15 décembre 2026 pour
+mesurer un changement de la recherche (titres et mots des passages) :
+113 questions, 76 avec réponse et 37 sans, sur les mêmes 205 fiches. Deux
+groupes de fiches au lieu de quatre, un rédacteur et un relecteur par
+groupe, sans accès au code, aux résultats, aux erreurs des modèles ni aux
+dossiers de rédaction des jeux précédents. Contrairement aux troisième et
+quatrième jeux, il revient à une répartition ordinaire : 12 questions « à
+calcul » sur 76 avec réponse, le reste en faits directs et en questions
+fermées (à peu près autant de « oui » que de « non »), et 4 questions « calcul
+impossible » sur 37 sans réponse.
+
+Le jeu a été versé dans le dépôt avant le code qu'il mesure. Celui qui
+règle le programme n'a pas lu les questions avant la mesure ; les comptes
+rendus des rédacteurs et des relecteurs ne donnaient que des décomptes et
+des identifiants.
+
+**Relecture**, faite comme pour les jeux précédents (recherches d'absence
+et calculs refaits ; les calculs ont été trouvés justes) :
+- **31 questions corrigées ou transformées** : surtout des mots-clés trop
+  sévères (27), et un résultat qui dépendait de la façon de compter les
+  jours ;
+- **21 questions remplacées** : presque toutes demandaient un fait déjà
+  demandé dans un autre jeu ;
+- **7 questions retirées** : 4 doublons, 2 dont la réponse se trouvait dans
+  une fiche ou s'en déduisait, 1 ambiguë.
+
+**Limites.**
+- Le jeu est plus petit que les quatre précédents (113 questions au lieu de
+  193 à 197) : une réponse y vaut plus d'un point, et un écart de deux ou
+  trois réponses ne dit rien.
+- Après 938 questions sur les mêmes fiches, les faits encore libres se font
+  rares : les questions portent sur des détails que les premiers jeux
+  avaient laissés de côté.
+- Il contient moins de calculs que les troisième et quatrième jeux : ses
+  chiffres ne se comparent pas directement aux leurs. L'ancienne version
+  du programme est donc mesurée sur le même jeu.

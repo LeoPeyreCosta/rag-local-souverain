@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import math
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 import requests
 
@@ -20,6 +22,38 @@ class Modeles(Protocol):
     def repondre(self, messages: list[dict[str, str]], schema: dict | None = None) -> Iterator[str]: ...
 
     def repondre_json(self, messages: list[dict[str, str]], schema: dict) -> str: ...
+
+
+@runtime_checkable
+class ModelesNotes(Protocol):
+    """Un client qui donne aussi la probabilité d'un verdict (Ollama depuis la
+    version 0.12.11). Facultatif : sans elle, seul le verdict compte."""
+
+    def repondre_note(self, messages: list[dict[str, str]], schema: dict, champ: str) -> tuple[str, float | None]: ...
+
+
+def probabilite_du_oui(jetons: list[dict], champ: str) -> float | None:
+    """La probabilité que le modèle donnait à « oui », face à « non », au
+    moment d'écrire la valeur de ``champ`` dans son JSON ; None si les
+    probabilités manquent. ``jetons`` : ce qu'Ollama renvoie sous
+    « logprobs », un jeton écrit et ses concurrents à chaque place."""
+    valeur = re.search(rf'"{re.escape(champ)}"\s*:\s*"', "".join(j.get("token", "") for j in jetons))
+    if valeur is None:
+        return None
+    fin = 0
+    for jeton in jetons:
+        fin += len(jeton.get("token", ""))
+        if fin <= valeur.end():
+            continue
+        poids = {"oui": 0.0, "non": 0.0}
+        for concurrent in jeton.get("top_logprobs") or []:
+            debut = concurrent["token"].strip(' "').casefold()
+            for mot in poids:
+                if debut and mot.startswith(debut):
+                    poids[mot] += math.exp(concurrent["logprob"])
+        total = sum(poids.values())
+        return poids["oui"] / total if total else None
+    return None
 
 
 def est_installe(modele: str, installes: set[str]) -> bool:
@@ -94,6 +128,16 @@ class ClientOllama:
 
     def repondre_json(self, messages: list[dict[str, str]], schema: dict) -> str:
         """Réponse d'un bloc, contrainte par un schéma JSON (texte JSON)."""
+        return self._d_un_bloc(messages, schema).get("message", {}).get("content", "")
+
+    def repondre_note(self, messages: list[dict[str, str]], schema: dict, champ: str) -> tuple[str, float | None]:
+        """La même réponse, et la probabilité du « oui » dans ``champ``, qui
+        vaut « oui » ou « non » ; None si Ollama ne donne pas les
+        probabilités."""
+        corps = self._d_un_bloc(messages, schema, logprobs=True, top_logprobs=20)
+        return corps.get("message", {}).get("content", ""), probabilite_du_oui(corps.get("logprobs") or [], champ)
+
+    def _d_un_bloc(self, messages: list[dict[str, str]], schema: dict, **options: object) -> dict:
         reponse = requests.post(
             f"{self.url}/api/chat",
             json={
@@ -102,6 +146,7 @@ class ClientOllama:
                 "stream": False,
                 "format": schema,
                 "options": {"temperature": 0, "num_predict": 300},
+                **options,
             },
             timeout=600,
         )
@@ -109,4 +154,4 @@ class ClientOllama:
         corps = reponse.json()
         if corps.get("error"):
             raise RuntimeError(corps["error"])
-        return corps.get("message", {}).get("content", "")
+        return corps

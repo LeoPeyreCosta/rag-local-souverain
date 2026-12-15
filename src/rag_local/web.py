@@ -150,7 +150,8 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                 refus = est_un_refus(reponse)
                 if not refus:
                     yield _ligne({"type": "verification"})
-                verification = verifier(question, recherche, reponse, modeles, index, prudence, consigne, valeurs)
+                verification = verifier(question, recherche, reponse, modeles, index, prudence, consigne, valeurs,
+                                        reglages.seuil_juge)
                 if prudence != "non":
                     yield _ligne({"type": "texte", "contenu": REFUS if verification.motif else reponse})
                 appui = verification.appui
@@ -208,7 +209,7 @@ def creer_application(reglages: Reglages | None = None, modeles: Modeles | None 
                 raise HTTPException(400, f"Aucun document lisible dans {reglages.dossier_documents}.")
             index, bilan = Index.construire(
                 documents, modeles, etat["index"], reglages.taille_passage, reglages.chevauchement,
-                reglages.en_tetes,
+                reglages.en_tetes, reglages.recherche,
             )
             index.enregistrer(reglages.fichier_index)
             etat["index"] = index

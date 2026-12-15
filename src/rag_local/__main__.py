@@ -30,7 +30,7 @@ from .evaluation import (
     tableau_reponses,
     tableau_valeurs_calculees,
 )
-from .index import Index
+from .index import RECHERCHES, Index
 from .ollama import ClientOllama, est_installe
 from .reponse import (
     PRUDENCES,
@@ -95,7 +95,7 @@ def _indexer(args: argparse.Namespace) -> None:
         sys.exit(f"Aucun document .txt, .md ou .pdf dans {reglages.dossier_documents}.")
     index, bilan = Index.construire(
         documents, _client(reglages), Index.charger(reglages.fichier_index),
-        reglages.taille_passage, reglages.chevauchement, reglages.en_tetes,
+        reglages.taille_passage, reglages.chevauchement, reglages.en_tetes, reglages.recherche,
     )
     index.enregistrer(reglages.fichier_index)
     print(f"{bilan.documents} documents, {bilan.passages} passages → {reglages.fichier_index}")
@@ -126,7 +126,8 @@ def _demander(args: argparse.Namespace) -> None:
         if prudence == "non":
             print(sans_gras(morceau), end="", flush=True)
     reponse = "".join(texte)
-    verification = verifier(args.question, recherche, reponse, client, index, prudence, consigne, valeurs)
+    verification = verifier(args.question, recherche, reponse, client, index, prudence, consigne, valeurs,
+                            args.seuil_juge)
     if prudence != "non":
         print("\r" + " " * 42 + "\r", end="")
         print(REFUS if verification.motif else sans_gras(reponse).strip(), end="")
@@ -195,7 +196,7 @@ def _evaluer(args: argparse.Namespace) -> None:
             journal(f"Index : {len(documents)} documents, embeddings {modele}…")
         depart = time.perf_counter()
         index, _ = Index.construire(documents, client, None, reglages.taille_passage, reglages.chevauchement,
-                                    args.en_tetes == "oui")
+                                    args.en_tetes == "oui", args.recherche)
         if journal:
             journal(f"Index : {len(index.passages)} passages en {time.perf_counter() - depart:.0f} s")
         recherches.append(mesurer_recherche(questions, index, client, reglages.nb_passages, args.hybride))
@@ -206,10 +207,11 @@ def _evaluer(args: argparse.Namespace) -> None:
                 journal(f"Réponses : {len(questions)} questions, modèle {client.modele_llm}, "
                         f"contexte {args.contexte} caractères, citation avant la réponse : {args.citation_avant}, "
                         f"consigne : {fichier_consigne or 'celle du programme'}, prudence : {args.prudence}, "
-                        f"valeurs calculées : {args.valeurs_calculees}")
+                        f"valeurs calculées : {args.valeurs_calculees}, seuil du juge : {args.seuil_juge}")
             reponses.append(mesurer_reponses(questions, index, client, reglages.nb_passages,
                                              not args.sans_appui, not args.sans_controle, args.contexte, journal,
-                                             args.citation_avant, consigne, args.prudence, args.valeurs_calculees))
+                                             args.citation_avant, consigne, args.prudence, args.valeurs_calculees,
+                                             args.seuil_juge))
     avec = sum(1 for q in questions if q["preuve"])
     print(f"{len(questions)} questions ({avec} avec réponse dans les documents), "
           f"{len(documents)} documents, {len(index.passages)} passages\n")
@@ -272,6 +274,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--valeurs-calculees", choices=list(VALEURS_CALCULEES),
                    help="réponse qui donne une valeur calculée par le modèle : l'accepter si le calcul est refait, "
                         "la signaler ou l'écarter (défaut : RAG_VALEURS_CALCULEES, voir le README)")
+    p.add_argument("--seuil-juge", type=float, default=Reglages().seuil_juge,
+                   help="probabilité que le juge doit donner à son « oui » (défaut : RAG_SEUIL_JUGE)")
     p.set_defaults(f=_demander)
     p = sous.add_parser("serveur", parents=[commun], help="lancer l'interface web")
     p.add_argument("--hote", default="127.0.0.1")
@@ -301,8 +305,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--valeurs-calculees", choices=list(VALEURS_CALCULEES), default=Reglages().valeurs_calculees,
                    help="réponse qui donne une valeur calculée par le modèle : l'accepter si le calcul est refait, "
                         "la signaler ou l'écarter ; défaut : RAG_VALEURS_CALCULEES")
+    p.add_argument("--seuil-juge", type=float, default=Reglages().seuil_juge,
+                   help="probabilité que le juge doit donner à son « oui » ; plus haut, moins d'erreurs et plus de "
+                        "refus (défaut : RAG_SEUIL_JUGE)")
+    p.add_argument("--recherche", choices=list(RECHERCHES), default=Reglages().recherche,
+                   help="« combinee » : par le sens et par les mots, titres compris ; « sens » : l'ancienne recherche, "
+                        "par le sens du passage seul (défaut : RAG_RECHERCHE)")
     p.add_argument("--hybride", action="store_true",
-                   help="essai : mesurer la recherche fusionnée par le sens et par les mots (voir HISTORIQUE.md)")
+                   help="essai, avec --recherche sens : mesurer la fusion par les rangs (voir HISTORIQUE.md)")
     p.add_argument("--deplacees", help="questions déplacées : mesurer le contrôle seul (voir corpus/README.md)")
     p.add_argument("--details", action="store_true")
     p.add_argument("--silencieux", action="store_true",

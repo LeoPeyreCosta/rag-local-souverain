@@ -45,6 +45,7 @@ from .ollama import Modeles
 from .reponse import (
     CONSIGNE,
     PRUDENCES,
+    SEUIL_JUGE,
     VALEURS_CALCULEES,
     appuyer,
     autre_cas,
@@ -98,16 +99,16 @@ class MesureRecherche:
 def mesurer_recherche(
     questions: list[dict], index: Index, modeles: Modeles, k: int = 4, hybride: bool = False,
 ) -> MesureRecherche:
-    """Rang du premier passage qui contient la preuve ; avec ``hybride``,
-    dans le classement fusionné par le sens et par les mots (essai, voir
-    lexical.py)."""
+    """Rang du premier passage qui contient la preuve, dans le classement de
+    l'index ; avec ``hybride``, dans le classement fusionné par les rangs
+    (essai, pour un index « sens » : voir ``Index.classement``)."""
     mesure = MesureRecherche(index.modele_embeddings)
     avec_reponse = [q for q in questions if q["preuve"]]
     vecteurs = modeles.vecteurs([q["question"] for q in avec_reponse])
     for question, vecteur in zip(avec_reponse, vecteurs):
         mesure.questions += 1
         preuve = normaliser(question["preuve"])
-        classement = index.classement(vecteur, question["question"] if hybride else None)
+        classement = index.classement(vecteur, question["question"], hybride)
         rang = next((i for i, (_, p) in enumerate(classement, start=1) if preuve in normaliser(p.texte)), None)
         if rang is None:
             raise ValueError(f"{question['id']} : preuve introuvable dans l'index : {question['preuve']!r}")
@@ -166,6 +167,7 @@ def mesurer_reponses(
     questions: list[dict], index: Index, modeles: Modeles, k: int = 4, appui: bool = True,
     controle: bool = True, contexte: int = 0, journal: Callable[[str], None] | None = None,
     citation_avant: str = "non", consigne: str = CONSIGNE, prudence: str = "non", valeurs: str = "accepter",
+    seuil: float = SEUIL_JUGE,
 ) -> MesureReponses:
     """Pose chaque question et classe la réponse. ``journal`` reçoit, au fil
     de l'eau, une ligne par question : son verdict, sa durée, la question et
@@ -181,7 +183,9 @@ def mesurer_reponses(
     refus, et comptée comme tel. ``valeurs`` : ce que fait la prudence d'une
     réponse qui donne une valeur calculée par le modèle (voir
     reponse.VALEURS_CALCULEES) ; dans les trois cas, ces réponses sont listées
-    dans le détail, pour chiffrer les autres modes sur la même passe."""
+    dans le détail, pour chiffrer les autres modes sur la même passe.
+    ``seuil`` : voir reponse.SEUIL_JUGE ; la note du juge est dans le détail,
+    pour la même raison."""
     if prudence not in PRUDENCES:
         raise ValueError(f"prudence : {prudence!r}, attendu {', '.join(PRUDENCES)}")
     if valeurs not in VALEURS_CALCULEES:
@@ -232,13 +236,14 @@ def mesurer_reponses(
                                                                      non_retrouvees=non_retrouvees,
                                                                      calculees=calculees, valeurs=valeurs):
             depart = time.perf_counter()
-            couverte, raison = juger_couverture(question["question"], texte, cite, modeles, section)
+            note, raison = juger_couverture(question["question"], texte, cite, modeles, section)
+            couverte = note >= seuil
             mesure.couvertures_jugees += 1
             mesure.duree_couverture_s += time.perf_counter() - depart
             # Ce que le juge a lu et pensé, pour recompter à la main : les mots-clés comptent juste
             # une réponse qui contient le bon chiffre au milieu d'une affirmation fausse.
             etat = ("juste" if juste else "erronée") + (", acceptée" if couverte else ", écartée")
-            mesure.appuis.append(f"couverture : {etat} — {resume} | {section} | « {cite} » | juge : {raison}")
+            mesure.appuis.append(f"couverture : {etat} — {resume} | {section} | « {cite} » | juge ({note:.3f}) : {raison}")
         pourquoi = motif_d_ecart(prudence, texte, trouve, couverte, autre, non_retrouvees, calculees, valeurs)
         ecartee = bool(pourquoi)
         marque_calcul = ""

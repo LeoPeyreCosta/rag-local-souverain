@@ -29,7 +29,7 @@ from pathlib import Path
 from .calculs import valeurs_calculees, valeurs_non_retrouvees
 from .documents import avec_fil, elargir, fil_des_titres
 from .index import Index, Passage
-from .ollama import Modeles
+from .ollama import Modeles, ModelesNotes
 
 REFUS = "Je ne trouve pas cette information dans les documents."
 
@@ -158,7 +158,7 @@ def rechercher(question: str, index: Index, modeles: Modeles, nombre: int = 4, c
             f"vectorisée avec {modeles.modele_embeddings} : réindexez."
         )
     vecteur = modeles.vecteurs([question])[0]
-    trouves = index.rechercher(vecteur, nombre)
+    trouves = index.rechercher(vecteur, nombre, question)
     passages = elargir_passages(trouves, index, contexte) if contexte > 0 else trouves
     return Recherche(question, passages, trouves)
 
@@ -446,6 +446,12 @@ def appuyer(
 
 PRUDENCES = ("non", "appui", "couverture")
 
+#: Probabilité à partir de laquelle le « oui » du juge de couverture compte :
+#: un « oui » à 60 % est le plus souvent une erreur. Réglé sur les jeux déjà
+#: vus (voir HISTORIQUE.md) : plus haut, moins d'erreurs et plus de refus. À
+#: 0,5, le verdict du juge seul, comme avant le 15 décembre 2026.
+SEUIL_JUGE = 0.7
+
 #: Ce que fait la prudence d'une réponse qui donne une valeur calculée par le
 #: modèle (voir ``calculs.valeurs_calculees``) que le code sait refaire :
 #: « accepter » (le calcul refait suffit), « signaler » (la réponse est donnée
@@ -590,28 +596,38 @@ def autre_cas(question: str, section: str, fiche: str = "", annee: int | None = 
 
 def juger_couverture(
     question: str, reponse: str, phrase: str, modeles: Modeles, section: str = ""
-) -> tuple[bool, str]:
-    """(la phrase citée justifie-t-elle la réponse pour le cas de la question,
-    ce que le juge a lu). Une réponse illisible compte comme « non » : dans le
-    doute, on n'affirme rien."""
+) -> tuple[float, str]:
+    """(à quel point le juge tient que la phrase citée justifie la réponse
+    pour le cas de la question, de 0 à 1 ; ce qu'il a lu). C'est la
+    probabilité de son « oui », ou 1 et 0 si le client ne la donne pas. Une
+    réponse illisible compte 0 : dans le doute, on n'affirme rien."""
     echanges = [
         {"role": "system", "content": CONSIGNE_COUVERTURE},
         {"role": "user", "content": f"QUESTION : {question}\nRÉPONSE : {reponse}\n"
                                     f"SECTION : {section or '(inconnue)'}\nPHRASE : {phrase}"},
     ]
+    probabilite: float | None = None
+    if isinstance(modeles, ModelesNotes):
+        brut, probabilite = modeles.repondre_note(echanges, SCHEMA_COUVERTURE, "justifiee")
+    else:
+        brut = modeles.repondre_json(echanges, SCHEMA_COUVERTURE)
     try:
-        verdict = json.loads(modeles.repondre_json(echanges, SCHEMA_COUVERTURE))
+        verdict = json.loads(brut)
     except ValueError:
-        return False, ""
+        return 0.0, ""
     if not isinstance(verdict, dict):
-        return False, ""
+        return 0.0, ""
     lu = " / ".join(v for v in (verdict.get("affirmation"), verdict.get("phrase_dit")) if isinstance(v, str))
-    return verdict.get("justifiee") == "oui", lu
+    if probabilite is None:
+        probabilite = float(verdict.get("justifiee") == "oui")
+    return probabilite, lu
 
 
-def couvre(question: str, reponse: str, phrase: str, modeles: Modeles, section: str = "") -> bool:
-    """Vrai si le modèle juge que la phrase citée justifie la réponse pour le cas de la question."""
-    return juger_couverture(question, reponse, phrase, modeles, section)[0]
+def couvre(
+    question: str, reponse: str, phrase: str, modeles: Modeles, section: str = "", seuil: float = SEUIL_JUGE
+) -> bool:
+    """Vrai si le modèle juge, assez sûrement, que la phrase citée justifie la réponse pour le cas de la question."""
+    return juger_couverture(question, reponse, phrase, modeles, section)[0] >= seuil
 
 
 def motif_d_ecart(
@@ -624,7 +640,8 @@ def motif_d_ecart(
     (voir ``calculs.valeurs_non_retrouvees``) ; ``calculees`` : toutes les
     valeurs calculées par le modèle, écartées si ``valeurs`` vaut « ecarter »
     (voir ``VALEURS_CALCULEES``) ;
-    ``couverte`` : verdict du juge, avec la prudence « couverture »."""
+    ``couverte`` : le juge est assez sûr de lui (``SEUIL_JUGE``), avec la
+    prudence « couverture »."""
     if prudence == "non" or est_un_refus(reponse):
         return ""
     if avoue_le_silence(reponse):
@@ -655,18 +672,19 @@ class Verification:
     calculees: list[str] = field(default_factory=list)  # toutes les valeurs calculées par le modèle
     jugee: bool = False
     couverte: bool = True
+    note: float = 1.0  # la probabilité du « oui » du juge
     lu: str = ""  # ce que le juge a compris de la réponse et de la phrase
     motif: str = ""  # pourquoi la réponse est écartée ; vide si elle est donnée
 
 
 def verifier(
     question: str, recherche: Recherche, reponse: str, modeles: Modeles, index: Index, prudence: str = "non",
-    consigne: str = CONSIGNE, valeurs: str = "accepter",
+    consigne: str = CONSIGNE, valeurs: str = "accepter", seuil: float = SEUIL_JUGE,
 ) -> Verification:
     """Appui, puis, selon la prudence, cas de la phrase citée, valeurs
     calculées, juge de couverture et décision de donner ou d'écarter la
-    réponse (voir ``motif_d_ecart`` et ``VALEURS_CALCULEES``). Un refus n'est
-    pas vérifié."""
+    réponse (voir ``motif_d_ecart``, ``VALEURS_CALCULEES`` et
+    ``SEUIL_JUGE``). Un refus n'est pas vérifié."""
     if prudence not in PRUDENCES:
         raise ValueError(f"prudence : {prudence!r}, attendu {', '.join(PRUDENCES)}")
     if valeurs not in VALEURS_CALCULEES:
@@ -689,7 +707,8 @@ def verifier(
                                                           non_retrouvees=v.non_retrouvees, calculees=v.calculees,
                                                           valeurs=valeurs):
             v.jugee = True
-            v.couverte, v.lu = juger_couverture(question, reponse, v.cite, modeles, v.section)
+            v.note, v.lu = juger_couverture(question, reponse, v.cite, modeles, v.section)
+            v.couverte = v.note >= seuil
     v.motif = motif_d_ecart(prudence, reponse, v.appui, v.couverte, v.autre, v.non_retrouvees, v.calculees, valeurs)
     return v
 

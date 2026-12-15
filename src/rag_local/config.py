@@ -29,7 +29,11 @@ class Reglages:
     #: défaut : sur le troisième jeu de contrôle, il signalait 5 réponses
     #: justes sur 13 pour 2 réponses erronées de plus sur 8 (voir le README).
     controle_mots: bool = field(default_factory=lambda: _env("RAG_CONTROLE_MOTS", "0") == "1")
-    #: Chaque passage commence par le fil des titres de son document (voir
+    #: Façon de chercher les passages (voir index.RECHERCHES) : « combinee »
+    #: compare la question au passage précédé de ses titres, par le sens et par
+    #: les mots ; « sens », l'ancienne recherche, par le sens du passage seul.
+    recherche: str = field(default_factory=lambda: _env("RAG_RECHERCHE", "combinee"))
+    #: Chaque passage lu par le modèle commence par le fil des titres de son document (voir
     #: documents.decouper). Désactivé par défaut : essayé sur les jeux de mise
     #: au point, il n'a pas aidé, et a dégradé la recherche sur le corpus réel.
     en_tetes: bool = field(default_factory=lambda: _env("RAG_EN_TETES", "0") == "1")
@@ -50,6 +54,10 @@ class Reglages:
     #: les passages. « couverture » par défaut : inventer coûte plus que se
     #: taire, au prix de réponses justes écartées (voir le README).
     prudence: str = field(default_factory=lambda: _env("RAG_PRUDENCE", "couverture"))
+    #: Probabilité que le juge de couverture doit donner à son « oui » pour que
+    #: la réponse soit affichée (voir reponse.SEUIL_JUGE) : plus haut, moins
+    #: d'erreurs et plus de refus ; 0,5 : le verdict du juge, sans seuil.
+    seuil_juge: float = field(default_factory=lambda: float(_env("RAG_SEUIL_JUGE", "0.7")))
     #: Réponse qui donne une valeur calculée par le modèle (voir
     #: reponse.VALEURS_CALCULEES) : « accepter » si le code sait refaire le
     #: calcul, « signaler » avec un avertissement, ou « ecarter ». « signaler »

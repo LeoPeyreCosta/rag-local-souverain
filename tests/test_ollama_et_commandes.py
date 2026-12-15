@@ -1,6 +1,7 @@
 """Le contrat avec Ollama et la ligne de commande, sans réseau ni GPU."""
 
 import json
+import math
 
 import pytest
 import requests
@@ -8,7 +9,7 @@ from conftest import ModelesFactices
 
 from rag_local import __main__ as cli
 from rag_local import ollama
-from rag_local.ollama import ClientOllama, est_installe
+from rag_local.ollama import ClientOllama, est_installe, probabilite_du_oui
 from rag_local.reponse import CONSIGNE, REFUS
 
 
@@ -279,3 +280,36 @@ def test_consigne_lue_dans_un_fichier(monkeypatch, tmp_path, documents, capsys):
         cli.main([*evaluer, "--consigne", str(consigne)])
     with pytest.raises(SystemExit, match="ne s'applique pas"):
         cli.main([*evaluer, "--consigne", str(consigne), "--citation-avant", "oui"])
+
+
+# --------------------------------------------------- probabilité d'un verdict
+def jetons(*morceaux, concurrents):
+    """Les jetons d'une réponse ; les concurrents du dernier morceau écrit avant la fermeture du JSON."""
+    ecrits = [{"token": m, "top_logprobs": [{"token": m, "logprob": 0.0}]} for m in morceaux]
+    ecrits[-2]["top_logprobs"] = [{"token": t, "logprob": math.log(p)} for t, p in concurrents]
+    return ecrits
+
+
+def test_probabilite_du_oui():
+    avant = ('{"phrase_dit": "oui, il dit non",', ' "justifiee"', ': "')
+    assert probabilite_du_oui(jetons(*avant, "oui", '"}', concurrents=[("oui", .6), ("non", .2), ("peut", .2)]),
+                              "justifiee") == pytest.approx(.75)
+    # Le guillemet et le mot dans un même jeton, un mot commencé, une majuscule.
+    assert probabilite_du_oui(jetons('{"justifiee":', ' "non', '"}', concurrents=[(' "non', .5), (' "OU', .5)]),
+                              "justifiee") == pytest.approx(.5)
+    assert probabilite_du_oui(jetons(*avant, "oui", '"}', concurrents=[("oui", .9)]), "absent") is None
+    assert probabilite_du_oui(jetons(*avant, "oui", '"}', concurrents=[("peut", .9)]), "justifiee") is None
+    assert probabilite_du_oui([], "justifiee") is None
+
+
+def test_reponse_notee(monkeypatch):
+    envois = []
+    corps = {"message": {"content": '{"justifiee": "oui"}'},
+             "logprobs": jetons('{"justifiee": "', "oui", '"}', concurrents=[("oui", .9), ("non", .1)])}
+    monkeypatch.setattr(ollama.requests, "post", lambda url, json, **_: envois.append(json) or ReponseHttp(corps))
+    texte, note = ClientOllama().repondre_note([], {"type": "object"}, "justifiee")
+    assert texte == '{"justifiee": "oui"}' and note == pytest.approx(.9)
+    assert envois[0]["logprobs"] is True and envois[0]["top_logprobs"] == 20
+    # Un serveur qui ne donne pas les probabilités : le verdict seul.
+    del corps["logprobs"]
+    assert ClientOllama().repondre_note([], {"type": "object"}, "justifiee") == ('{"justifiee": "oui"}', None)

@@ -31,6 +31,7 @@ from rag_local.reponse import (
     avoue_le_silence,
     controler,
     couvre,
+    juger_couverture,
     elargir_passages,
     est_un_refus,
     lire_consigne,
@@ -415,6 +416,24 @@ def test_juge_de_couverture_illisible():
     for brut in ("pas du JSON", "[]", '{"justifiee": "peut-être"}'):
         modeles.repondre_json = lambda messages, schema, b=brut: b
         assert not couvre("q", "r", "p", modeles)
+
+
+def test_seuil_du_juge(documents):
+    """Un « oui » peu sûr du juge ne suffit pas : la réponse est écartée."""
+    modeles = ModelesFactices("conges agent jours annuels", reponse=lambda m: ["Vous avez droit à 25 jours."],
+                              citation=lambda m: "Un agent a droit à 25 jours de congés annuels.")
+    assert couvre("q", "r", "p", modeles)  # un client sans probabilités : le verdict seul
+    modeles.repondre_note = lambda messages, schema, champ: (modeles.repondre_json(messages, schema), 0.6)
+    assert juger_couverture("q", "r", "p", modeles)[0] == 0.6
+    assert not couvre("q", "r", "p", modeles) and couvre("q", "r", "p", modeles, seuil=0.5)
+
+    index, _ = Index.construire(lire_documents(documents), modeles)
+    question = {"id": "q1", "question": "jours de congés annuels", "preuve": "25 jours", "mots_cles": [["25"]]}
+    ecartee = mesurer_reponses([question], index, modeles, k=1, controle=False, prudence="couverture")
+    assert (ecartee.justes, ecartee.ecartees_justes) == (0, 1)
+    assert any("juge (0.600)" in ligne for ligne in ecartee.appuis)
+    gardee = mesurer_reponses([question], index, modeles, k=1, controle=False, prudence="couverture", seuil=0.5)
+    assert (gardee.justes, gardee.ecartees_justes) == (1, 0)
 
 
 def test_section_de_la_phrase_citee(modeles):

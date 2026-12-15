@@ -14,54 +14,41 @@ seulement.
 
 **En bref**
 
-- **Résultats de la version actuelle** (ministral-3 8B, bge-m3, prudence
-  « couverture », valeurs calculées signalées), sur 193 questions neuves posées à 205 vraies fiches de
-  service-public.gouv.fr, centrées sur les calculs et les dates, mesurées
-  une seule fois : **41 réponses justes sur 113** questions qui ont leur
-  réponse dans les documents, **7 réponses inventées sur 80** qui ne l'ont
-  pas, 8 réponses fausses et 64 refus à tort. Relues une à une, les 56
-  réponses affichées comptent **13 erreurs** (8 fausses, 5 inventées),
-  près d'une sur quatre : pas encore zéro. Sept des huit réponses fausses
-  ratent un calcul, une date ou une comparaison ; 4 des 13 erreurs portent
-  l'avertissement « valeur calculée par le modèle ». Sur les trois jeux neufs
-  précédents, les versions de l'époque en laissaient 5, 10 et 9. Détail et
-  erreurs restantes : [Résultats](#résultats-de-la-version-actuelle).
+- **Résultats** (version actuelle : ministral-3 8B, bge-m3, recherche par le
+  sens et par les mots, prudence), sur 113 questions neuves posées à 205
+  vraies fiches de service-public.gouv.fr, mesurées une seule fois :
+  **47 réponses justes sur 76** questions qui ont leur réponse dans les
+  fiches (37 pour la version précédente, sur les mêmes questions) et
+  **aucune réponse inventée sur 37** questions sans réponse.
+  Relues une à une, les 47 réponses affichées sont 45 correctes et 2
+  discutables, aucune fausse. Ce n'est pas une garantie : sur si peu de
+  réponses, le vrai taux d'erreur peut aller jusqu'à 6 % environ.
+- **Le point faible : les calculs.** Ce jeu en compte peu (12 questions).
+  Sur les deux jeux précédents, où la moitié des questions qui ont une
+  réponse demandent un calcul, une date ou une comparaison, l'outil laisse
+  encore passer 21 erreurs pour 87 réponses justes (390 questions, jeux déjà
+  vus ; 25 pour 73 avec la version précédente). Une valeur calculée par le
+  modèle est affichée avec un avertissement ([Résultats](#résultats)).
 - **La prudence.** Avant d'afficher une réponse, le programme vérifie que
-  la phrase citée à son appui existe dans les documents, qu'elle vient
-  d'une partie qui vise le même cas que la question (même fonction
-  publique, même statut, même année), que les dates et les valeurs
-  chiffrées de la réponse se retrouvent dans les documents ou se
-  recalculent à partir de la question, puis demande au modèle, dans un
-  second échange, si cette phrase justifie la réponse pour le cas posé.
-  Sinon, il affiche « Je ne trouve pas », la raison et les passages lus.
-  Sur les quatre jeux neufs, elle fait passer les erreurs de 53 à 4, de 58
-  à 10, de 61 à 10 et de 75 à 15 (comptage automatique), au prix de
-  réponses justes écartées (45 au lieu de 79 et 42 au lieu de 74 sur 113,
-  32 au lieu de 67 sur 115, 41 au lieu de 66 sur 113). Enfin, une réponse
-  qui donne une valeur calculée par le modèle (absente des documents) est
-  affichée avec un avertissement : refaire le calcul à partir de la phrase
-  citée. Sur le dernier jeu, 10 réponses en portent un, dont 4 erreurs et 1
-  discutable ; les écarter (en option) retirerait ces 4 erreurs, mais
-  aussi 5 réponses correctes. Les versions précédentes et les essais non retenus sont dans
+  la phrase citée existe dans les documents, qu'elle vise le même cas que la
+  question (fonction publique, statut, année), que les dates et les valeurs
+  se retrouvent ou se recalculent, puis demande au modèle si cette phrase
+  justifie la réponse. Sinon il affiche « Je ne trouve pas », la raison et
+  les passages lus.
+- **Mesuré** sur trois corpus et 1 361 questions annotées. Chaque jeu de
+  contrôle est écrit à l'aveugle, versé dans le dépôt avant le commit du
+  changement qu'il mesure, puis mesuré une seule fois. Les versions
+  précédentes et les essais non retenus sont dans
   [HISTORIQUE.md](HISTORIQUE.md).
-- **Mesuré** sur trois corpus : 8 documents fictifs d'une commune, 37 puis
-  205 vraies fiches pour les agents publics ; 1 248 questions annotées.
-  Chaque jeu de contrôle est écrit à l'aveugle et versé dans le dépôt avant
-  le commit du changement qu'il mesure, puis mesuré une seule fois.
-- **Temps** : environ 2 à 2,5 secondes par question en moyenne sur une
-  RTX 3080, vérification comprise (1,9 s sur l'avant-dernier jeu neuf,
-  2,4 s sur le dernier) ; moins de 3,5 à 4,2 s pour neuf questions sur dix.
+- **Temps** : 2,3 secondes par question en moyenne sur une RTX 3080,
+  vérification comprise ; moins de 3,7 s pour neuf questions sur dix.
 - **Lancer** : `pip install -e .`, `ollama pull ministral-3:8b`, `ollama
   pull bge-m3`, puis `rag-local serveur --documents corpus/documents`,
   ouvrir http://127.0.0.1:8000 et cliquer « Mettre à jour l'index »
   ([Installation](#installation)).
-- **Limites** : l'outil se tait souvent quand la réponse est là (il
-  ne donne une réponse juste qu'à un peu plus d'une question sur trois
-  qui ont leur réponse, sur le dernier jeu neuf : 41 sur 113) ; ses
-  erreurs restantes ratent surtout un calcul, une date ou une comparaison,
-  ou appliquent la règle d'un autre cas ; sur les vraies
-  fiches, la recherche manque souvent le bon passage ; les questions sont
-  écrites pour le projet ([Limites](#limites)).
+- **Limites** : l'outil se tait encore pour plus d'une question sur trois
+  qui a sa réponse dans les fiches ; les questions sont écrites pour le
+  projet ([Limites](#limites)).
 - **Accessibilité** : page vérifiée au clavier, dans l'arbre
   d'accessibilité et critère RGAA par critère ; ni audit ni essai au lecteur
   d'écran pour l'instant ([ACCESSIBILITE.md](ACCESSIBILITE.md)).
@@ -70,7 +57,7 @@ seulement.
 
 Sur le corpus d'évaluation (huit documents internes d'une commune fictive),
 avec la version actuelle (ministral-3 8B, bge-m3, prudence « couverture » ;
-réponses obtenues à nouveau le 6 décembre 2026) :
+réponses obtenues à nouveau le 15 décembre 2026) :
 
 ```text
 Question : Combien de jours de télétravail par semaine pour un temps plein ?
@@ -128,7 +115,8 @@ refus, le texte entier des passages lus.
         │
         ├─► vecteur de la question ──► Ollama (bge-m3)        [GPU local]
         │
-        ├─► 4 passages les plus proches dans l'index (index.json, cosinus)
+        ├─► 4 passages les plus proches dans l'index (index.json) : par le sens
+        │     (cosinus) et par les mots (BM25), titres des passages compris
         │
         ├─► consigne + passages + question ──► Ollama (ministral-3 8B) [GPU local]
         │
@@ -137,6 +125,7 @@ refus, le texte entier des passages lus.
         │
         └─► prudence : la phrase, avec les titres de sa section, justifie-t-elle
               la réponse pour ce cas ? ──► Ollama (ministral-3 8B, second échange)
+              « oui » à 70 % au moins, sinon la réponse est écartée
                                                      │
           réponse en NDJSON : passages, vérification, texte (la réponse, ou le refus
           si elle est écartée), appui, fin (refus ? écartée, et pourquoi ?)
@@ -148,6 +137,13 @@ refus, le texte entier des passages lus.
   500 caractères qui se chevauchent. L'index garde l'empreinte de chaque
   document : une mise à jour ne recalcule que les documents nouveaux ou
   modifiés.
+- **Une recherche par le sens et par les mots.** Coupé à 500 caractères, un
+  passage ne dit plus de quoi il parle (« Dans ce cas, le délai est de
+  5 jours »). Son vecteur est donc calculé sur le passage précédé des titres
+  de sa section, et les mots communs avec la question (score BM25, titres
+  compris) s'ajoutent à la ressemblance de sens. Le modèle, lui, lit le
+  passage tel quel. `RAG_RECHERCHE=sens` revient à la recherche d'avant,
+  par le sens du passage seul (voir [HISTORIQUE.md](HISTORIQUE.md)).
 - **Les sources viennent de la recherche, pas du modèle.** Un petit modèle
   local numérote mal ses références ; le programme affiche
   donc lui-même les passages consultés, dans l'ordre de la recherche, et
@@ -188,7 +184,10 @@ refus, le texte entier des passages lus.
   disent souvent à quelle fonction publique ou à quelle année elle
   s'applique) ; il écrit d'abord ce qu'affirme la réponse et ce que dit la
   phrase, refait les calculs, et n'accepte un « non » que si la phrase
-  énonce l'interdiction ou l'exclusion. Une réponse écartée n'est jamais
+  énonce l'interdiction ou l'exclusion. Son « oui » ne compte que s'il en
+  est assez sûr : Ollama donne la probabilité de chaque mot écrit, et il
+  faut au moins 70 % pour « oui » face à « non » (`RAG_SEUIL_JUGE`, défaut
+  `0.7` ; plus haut, moins d'erreurs et plus de refus). Une réponse écartée n'est jamais
   affichée, même un instant : la page montre le refus, la raison, et les
   passages lus, où la réponse se trouve parfois. Le prix : des réponses
   justes écartées, et 1,3 à 1,5 s de plus pour chaque réponse jugée (0,4 à
@@ -203,12 +202,12 @@ refus, le texte entier des passages lus.
   affichée avec un avertissement : « la réponse donne une valeur calculée
   par le modèle (…) : les documents ne la donnent pas telle quelle.
   Refaites le calcul à partir de la phrase citée avant de vous en
-  servir. » Sur le dernier jeu neuf, 10 des 56 réponses affichées en
-  portent un : 4 erreurs, 1 discutable et 5 correctes. `ecarter` remplace
+  servir. » Sur fp-c4, jeu centré sur les calculs, 10 des 56 réponses
+  affichées en portaient un : 4 erreurs, 1 discutable et 5 correctes. `ecarter` remplace
   ces réponses par le refus, avec la raison et les passages : 4 erreurs
   de moins, mais 5 réponses correctes perdues ; `accepter` s'en tient au
   calcul refait par le code, sans avertissement (voir
-  [Résultats](#résultats-de-la-version-actuelle)).
+  [Résultats](#résultats)).
 - **Un contrôle des mots de la question, en essai, désactivé par défaut**
   (`RAG_CONTROLE_MOTS=1` pour l'activer) : il signale une réponse dont le
   passage cité ne parle pas de ce que demande la question. Mesuré sur un
@@ -233,290 +232,131 @@ refus, le texte entier des passages lus.
   écrits que sur le disque local ; le `.gitignore` exclut `docs/` et
   `index.json`, qui contient le texte des documents.
 
-## Résultats de la version actuelle
+## Résultats
 
-Version mesurée : **ministral-3 8B** pour les réponses, avec la
-**prudence « couverture »**, son garde-fou « autre cas » et le contrôle
-des valeurs, l'avertissement sur les valeurs calculées par le modèle, et
-**bge-m3** pour la recherche, sur une RTX 3080 (10 Go ; voir
-[Quel matériel pour faire tourner ça ?](#quel-matériel-pour-faire-tourner-ça-)). Mesurée avec le code du
-commit `4a2718b` (10 décembre 2026, option `--valeurs-calculees signaler`,
-devenue le défaut après la mesure) ; le choix des réponses affichées est
-celui du commit `8860a7b`, l'avertissement s'y ajoute. Les versions précédentes et les essais
-non retenus sont dans [HISTORIQUE.md](HISTORIQUE.md).
+Version mesurée : commit `f226899` (15 décembre 2026), ministral-3 8B et
+bge-m3 sur une RTX 3080 de 10 Go
+([matériel](#quel-matériel-pour-faire-tourner-ça-)). Réglages par défaut :
+recherche combinée, prudence « couverture », seuil du juge à 0,7, valeurs
+calculées signalées.
 
-**Sur le dernier jeu neuf** `fp-c4` : 193 questions sur les 205 fiches
-réelles, écrites à la lecture des fiches seules par des rédacteurs qui ne
-connaissaient ni le code ni les erreurs des modèles, versées dans le dépôt
-avant le commit du code qu'elles mesurent (`08e6f07`), puis mesurées une
-seule fois. 56 questions demandent un calcul, une date à calculer ou une
-comparaison à un seuil, et 20 questions sans réponse un calcul dont une
-donnée manque aux fiches. Comptage automatique :
+**Sur le dernier jeu neuf** `fp-c5` : 113 questions sur les 205 fiches
+réelles, écrites à la lecture des fiches seules, versées dans le dépôt
+(`c09b903`) avant le commit du code qu'elles mesurent, puis passées une
+seule fois dans chacune des deux versions. Comptage automatique :
 
-| Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs | Temps par question |
-|---|---|---|---|---|---|---|---|
-| ministral-3 8B sans prudence | 66/113 | 11 | 36 | 41/80 | 39 | 75 | 1,7 s |
-| **ministral-3 8B, prudence « couverture », valeurs calculées signalées (version actuelle)** | **41/113** | 64 | **8** | **73/80** | **7** | **15** | 2,4 s |
-| la même passe, valeurs calculées écartées (`ecarter`, en option) | 36/113 | 72 | 5 | 75/80 | 5 | 10 | – |
-
-**Relues une à une**, fiche à l'appui (calculs et dates refaits), par un
-relecteur qui ne savait pas quelles réponses portaient l'avertissement :
-
-| Configuration | Réponses affichées | Correctes | Fausses | Inventées | Discutables | Erreurs |
+| Configuration | Bon passage transmis | Réponses justes | Refus à tort | Réponses fausses | Réponses inventées | Temps par question |
 |---|---|---|---|---|---|---|
-| **version actuelle** | **56** | **38** | **8** | **5** | **5** | **13** |
-| dont avec l'avertissement « valeur calculée » | 10 | 5 | 3 | 1 | 1 | 4 |
-| valeurs calculées écartées (`ecarter`, en option) : les 46 autres | 46 | 33 | 5 | 4 | 4 | 9 |
+| Version précédente (10 décembre) | 58/76 | 37/76 | 39 | 0 | 1/37 | 2,0 s |
+| **Version actuelle** | **71/76** | **47/76** | **29** | **0** | **0/37** | 2,3 s |
 
-Il reste **13 erreurs sur 193 questions**, près d'une réponse affichée sur
-quatre ; 4 portent l'avertissement « valeur calculée par le modèle », qui
-invite à refaire le calcul à partir de la phrase citée. Cet avertissement
-n'écarte rien : les trois lignes portent sur les mêmes réponses, d'une
-seule passe. La moitié des réponses qui le portent sont fausses, inventées
-ou discutables ; les écarter (`RAG_VALEURS_CALCULEES=ecarter`) retirerait
-4 erreurs, mais aussi 5 réponses correctes. Le défaut, `signaler`, a été
-choisi après cette mesure, parmi les trois modes mesurés : ce jeu ne peut
-plus servir à juger ce choix. L'avertissement ne voit pas un calcul faux
-qui recopie une valeur des documents ou de la question (« 4 semaines (soit
-20 jours) » au lieu de 16 jours pour un agent à 4 jours par semaine).
+**Relues une à une**, fiche à l'appui, par un relecteur qui ne savait pas de
+quelle version venait chaque réponse :
 
-**Les calculs restent le point faible.** Aux 56 questions à calcul, la
-version actuelle affiche 16 réponses : 7 sont fausses et 2 discutables.
-Aux 137 autres questions, elle en affiche 40, dont 6 erreurs (1 fausse, 5
-inventées) et 3 discutables. Aux 20 questions où une donnée manque, elle
-affiche 4 réponses, dont 2 inventées. Le comptage automatique compte
-justes les 5 réponses discutables, et erronées 2 réponses correctes.
+| Configuration | Réponses affichées | Correctes | Fausses | Inventées | Discutables |
+|---|---|---|---|---|---|
+| Version précédente | 38 | 34 | 0 | 1 | 3 |
+| **Version actuelle** | **47** | **45** | **0** | **0** | **2** |
 
-**Sur le troisième jeu neuf** `fp-c3` : 197 questions écrites de la même
-façon, versées dans le dépôt avant le commit du code qu'elles mesurent
-(`267af6f`), puis mesurées une seule fois avec la même version (code de
-`8860a7b`). Ce jeu insiste sur les calculs : 57 questions demandent un
-calcul, une date à calculer ou une comparaison à un seuil, et 19 questions
-sans réponse demandent un calcul dont une donnée manque aux fiches.
-Comptage automatique :
+Les deux réponses discutables répondent juste à la question, puis ajoutent un
+détail inexact. Aucune erreur sur 47 réponses n'est pas une garantie : sur si
+peu de réponses, le vrai taux peut aller jusqu'à 6 % environ, et ce jeu ne
+compte que 12 calculs.
 
-| Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs | Temps par question |
-|---|---|---|---|---|---|---|---|
-| ministral-3 8B sans prudence | 67/115 | 13 | 35 | 56/82 | 26 | 61 | 1,5 s |
-| prudence de la version précédente (code de `82b9e80`) | 29/115 | 79 | 7 | 78/82 | 4 | 11 | 2,0 s |
-| ministral-3 8B, prudence « couverture » (version actuelle) | 32/115 | 75 | 8 | 80/82 | 2 | 10 | 1,9 s |
+Sans la prudence, la même passe aurait affiché 66 réponses justes sur 76 et
+16 réponses fausses ou inventées (comptage automatique) : c'est le prix et
+le gain de ce garde-fou.
 
-Le temps est la moyenne des durées relevées question par question
-(recherche, réponse, phrase d'appui et contrôles).
+**Sur les jeux précédents, déjà vus.** Ils ont servi au réglage : leurs
+chiffres sont plus flatteurs que ceux d'un jeu neuf, et ne valent que pour
+comparer les deux versions. Comptage automatique, réponses justes / erreurs
+(fausses et inventées) :
 
-**Relues une à une**, fiche à l'appui (calculs et dates refaits) :
+| Jeux | Questions (avec réponse / sans) | Version précédente | Version actuelle |
+|---|---|---|---|
+| 10 petits jeux (documents fictifs, 37 fiches) | 219 / 91 | 151 / 5 | 145 / 5 |
+| fp-c et fp-c2 (205 fiches) | 226 / 164 | 87 / 12 | 116 / 9 |
+| fp-c3 et fp-c4 (205 fiches, calculs pour moitié) | 228 / 162 | 73 / 25 | 87 / 21 |
+| **Ensemble** | **673 / 417** | **311 / 42** | **348 / 35** |
 
-| Configuration | Réponses affichées | Correctes | Fausses | Inventées | Discutables | Erreurs |
-|---|---|---|---|---|---|---|
-| prudence de la version précédente | 40 | 28 | 6 | 3 | 3 | 9 |
-| la même passe, avec le contrôle des valeurs appliqué à ses réponses | 39 | 28 | 5 | 3 | 3 | 8 |
-| version actuelle | 42 | 29 | 7 | 2 | 4 | 9 |
+Le gain vient des grandes bases, où des dizaines de passages se
+ressemblent. Sur les petits corpus, la version actuelle fait un peu moins
+bien : le seuil du juge y écarte quelques réponses justes de plus, sans
+retirer d'erreur.
 
-Il restait donc 9 erreurs sur 197 questions, plus d'une réponse affichée
-sur cinq. Dans sa passe, le contrôle
-des valeurs a écarté 4 réponses, toutes fausses ou inventées (une retenue
-pour 5 jours de grève comptée sur 3 ; 593 euros convertis en 40 heures au
-lieu de 49 ; une date limite au 24 février au lieu du 16 février). Mais
-les deux passes ne se comparent pas réponse à réponse : malgré une
-température nulle, le modèle a formulé autrement 51 réponses sur 197
-entre ces deux passes (7 seulement entre la passe sans prudence et la
-version actuelle, sans cause établie), et des réponses fausses écartées dans l'une sont
-passées dans l'autre. Sur les mêmes réponses (deuxième ligne), le contrôle
-retire 1 erreur sur 9, sans perdre de réponse correcte : un gain réel,
-mais petit.
+**Les jeux neufs, un par un**, chacun mesuré une fois avec la version de son
+époque, puis relu :
 
-Aux 57 questions à calcul de ce jeu, la version actuelle affiche 20
-réponses : 6 sont fausses et 3 discutables.
-Aux 140 autres questions, elle en affiche 22, dont 3 erreurs. Aux
-19 questions où une donnée manque, elle n'invente aucun résultat ; la
-version précédente y affichait une réponse fausse (une formule incomplète),
-que les mots-clés comptent inventée. Le comptage automatique, lui, compte erronée 1
-réponse correcte (des mots-clés plus exigeants que la question) et ne voit
-pas les 4 discutables.
+| Jeu neuf | Date | Réponses justes (comptage automatique) | Réponses affichées, relues | dont fausses ou inventées |
+|---|---|---|---|---|
+| fp-c | 4 décembre | 45/113 | 49 | 5 |
+| fp-c2 | 4 décembre | 42/113 | 52 | 10 |
+| fp-c3 (57 calculs) | 6 décembre | 32/115 | 42 | 9 |
+| fp-c4 (56 calculs) | 10 décembre | 41/113 | 56 | 13 |
+| **fp-c5** (12 calculs) | **15 décembre** | **47/76** | **47** | **0** |
 
-**Sur le second jeu neuf** `fp-c2` (195 questions, versées avant le
-commit du garde-fou « autre cas », `8c05c66`), mesuré une fois avec la version
-précédente, sans le contrôle des valeurs :
+Ces lignes ne se comparent pas entre elles : les questions et la version
+changent de l'une à l'autre. Seule la mesure des deux versions sur fp-c5
+dit ce qu'apporte le changement. Le détail de chaque mesure est dans
+[HISTORIQUE.md](HISTORIQUE.md).
 
-| Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs | Temps par question |
-|---|---|---|---|---|---|---|---|
-| ministral-3 8B sans prudence | 74/113 | 10 | 29 | 53/82 | 29 | 58 | 1,4 s |
-| ministral-3 8B, prudence « couverture » et garde-fou « autre cas » | 42/113 | 64 | 7 | 79/82 | 3 | 10 | 2,0 s |
-
-La seconde ligne vient de la passe de la prudence sans le garde-fou
-« autre cas » (code de `7875b94`), à laquelle ce garde-fou, qui n'appelle
-pas le modèle, a été appliqué. Relues une à une, les 52 réponses affichées
-y comptaient 40 réponses correctes, 7 fausses, 3 inventées et 2
-discutables : **10 erreurs**. Sans la prudence, les erreurs sont un
-comptage automatique, que le fichier de mesure ne permet pas de relire
-(il ne garde pas toutes les réponses en entier) ; vu l'indulgence de ce
-comptage (voir [Comment c'est mesuré](#comment-cest-mesuré)), c'est
-plutôt un minimum.
-
-**Sur le premier jeu neuf** `fp-c` (195 questions écrites de la même
-façon, versées avant le commit de la prudence, `c92d3ce`), mesuré une fois avec une
-version plus ancienne, sans le garde-fou « autre cas » (code de `14e2b76`) :
-
-| Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs | Temps par question |
-|---|---|---|---|---|---|---|---|
-| ministral-3 8B sans prudence | 79/113 | 13 | 21 | 50/82 | 32 | 53 | 1,4 s |
-| ministral-3 8B, prudence « couverture » | 45/113 | 66 | 2 | 80/82 | 2 | 4 | 2,0 s |
-
-Relues une à une, les 49 réponses affichées y comptaient 41 réponses
-correctes, 3 fausses, 2 inventées et 3 discutables : **5 erreurs**. La
-même prudence en compte 12 sur le second jeu : sur 195 questions, l'écart
-d'un jeu à l'autre est grand, et un seul jeu ne suffit pas à lire un gain
-de quelques erreurs. D'une passe à l'autre sur le même jeu, l'écart est
-déjà de plusieurs réponses.
-
-**Sur les questions déjà vues**, qui ont servi à régler la prudence
-(chiffres donc plus flatteurs), comptage automatique, sans le garde-fou
-« autre cas » :
-
-| Jeux | Configuration | Réponses justes | Refus à tort | Réponses fausses | Refus corrects | Réponses inventées | Erreurs |
-|---|---|---|---|---|---|---|---|
-| 10 jeux, corpus fictif et 37 fiches (310 questions) | sans prudence | 197/219 | 10 | 12 | 74/91 | 17 | 29 |
-| | **prudence « couverture »** | **151/219** | 64 | **4** | **90/91** | **1** | **5** |
-| fp-dev, 205 fiches (158 questions) | sans prudence | 63/89 | 13 | 13 | 49/69 | 20 | 33 |
-| | **prudence « couverture »** | **42/89** | 42 | **5** | **64/69** | **5** | **10** |
-
-Relues une à une, les 156 réponses que la prudence a laissé afficher sur
-les 10 premiers jeux comptent 10 réponses fausses et 1 inventée, pas 5
-erreurs, et 8 réponses discutables.
-
-- **Réponses justes, refus à tort, réponses fausses** : sur les questions
-  qui ont leur réponse dans les documents. Un refus à tort est un « Je ne
-  trouve pas cette information » alors que la réponse est là ; avec la
-  prudence, une réponse écartée compte comme un refus.
-- **Refus corrects, réponses inventées** : sur les questions dont la
-  réponse n'est pas dans les documents.
-- **Erreurs** : réponses fausses et inventées, celles qu'un agent pourrait
-  croire.
-- **Temps** : réponse, phrase d'appui et, avec la prudence, avis du juge.
-
-Le garde-fou « autre cas », réglé sur ces jeux et sur fp-c, y retire 3
-erreurs et 3 réponses justes (663 questions, voir
-[HISTORIQUE.md](HISTORIQUE.md)). Le contrôle des valeurs, réglé sur ces
-jeux et sur fp-c2, y retire 4 des 34 erreurs que le juge accepte, et
-aucune des 283 réponses justes.
-
-**En résumé** : la prudence divise les erreurs par cinq à treize (de 75 à
-15, de 61 à 10, de 58 à 10 et de 53 à 4 au comptage automatique sur les
-quatre jeux neufs ; les réponses inventées de 39 à 7, de 26 à 2, de 29 à 3
-et de 32 à 2), au prix de réponses justes écartées : l'outil ne répond
-juste qu'à un peu plus d'une question sur trois qui ont leur réponse (41
-sur 113 sur le dernier jeu) et renvoie les autres aux passages qu'il a
-lus, où la réponse se trouve souvent. Des 56 réponses affichées sur le
-dernier jeu neuf, 13 restent fausses ou inventées. La recherche limite
-aussi : le passage qui contient la réponse n'est parmi les 4 transmis au
-modèle que pour 76 questions sur 113 sur le dernier jeu (75 sur 115, 90 et
-83 sur 113 sur les trois précédents).
+- **Refus à tort** : « Je ne trouve pas cette information » alors que la
+  réponse est dans les documents ; une réponse que la prudence écarte compte
+  comme un refus.
+- **Réponses inventées** : réponses données à des questions dont la réponse
+  n'est pas dans les documents.
+- **Temps** : recherche, réponse, phrase d'appui et avis du juge.
 
 ### Erreurs restantes
 
-Les erreurs que la prudence laisse passer, sur les jeux neufs et sur les
-jeux vus, après relecture :
+Ce que la prudence laisse encore passer, d'après la relecture des cinq jeux
+neufs (exemples relevés un par un dans
+[HISTORIQUE.md](HISTORIQUE.md#erreurs-relevées-jusquau-10-décembre-2026)) :
 
-- **Des calculs, des dates et des comparaisons** : 7 des 8 réponses
-  fausses du dernier jeu neuf, 6 des 7 du précédent. Sur fp-c4 : 4
-  semaines de congés reportables données « 20 jours » au lieu de 16 pour un
-  agent à 4 jours par semaine ; 5 représentants du personnel, puis 4,
-  annoncés pour 87 agents au lieu de 3 ; une indemnité de départ comptée sur 24
-  années au lieu de 19 ; la date de réception d'une décision donnée au lieu
-  du premier jour du mois suivant ; deux conditions de ressources lues
-  comme cumulatives, quand l'une suffit. L'avertissement sur les valeurs
-  calculées n'en marque que 3 sur 7. Sur fp-c3 : le début du 19e mois après une entrée le
-  1er septembre 2026 donné « 1er avril 2028 » au lieu du 1er mars ; une
-  date décalée d'un mois de la même façon ; 7 × 1,25 % donnés « 7,5 % » au
-  lieu de 8,75 % ; 60 % de 15 jours donnés « 4 jours » au lieu de 9 ;
-  22 semaines et 32 jours donnés « 156 jours » au lieu de 186 ; un apprenti de 20 ans
-  traité comme au-delà d'une limite d'âge qu'il n'atteint pas. Le contrôle
-  des valeurs ne les voit pas : chaque nombre de la réponse se retrouve à
-  partir de ceux de la question et de la fiche, c'est le raisonnement qui
-  est faux. Sur les jeux précédents : 60 ans moins le tiers de 18 ans
-  donnés « 52 ans » au lieu de 54 (que le contrôle écarte désormais) ;
-  5 mois d'ancienneté comptés « supérieurs à 6 mois » ; une note de 4 sur
-  20 jugée non éliminatoire, quand la règle citée élimine sous 5.
-- **La règle d'un autre cas** : le délai de réponse à un congé de
-  formation (30 jours) appliqué à un congé de transition professionnelle
-  (2 mois) ; la durée d'assurance de la catégorie sédentaire donnée pour un
-  emploi en catégorie active ; le plafond de prime d'un autre corps
-  appliqué à un adjoint administratif ; la durée de validité d'une liste
-  d'aptitude de concours appliquée aux emplois réservés ; le délai de l'agent qui reçoit un don de
-  jours appliqué à celui qui donne ; le taux de cotisation salariale donné pour
-  celui de l'employeur ; un délai pris au contrôle des départs vers le
-  privé ; la règle des fonctionnaires appliquée à un contractuel (le
-  garde-fou « autre cas » ne lit le statut que dans les titres des parties
-  d'une fiche, pas dans son titre) ; sur les jeux vus, la règle des emplois
-  sédentaires pour un égoutier. Le garde-fou écarte désormais la visite de
-  l'État donnée à un infirmier hospitalier, ou la règle de 2027 appliquée à
-  un décès d'octobre 2026.
-- **Un « oui » ou un « non » tiré du silence ou d'une lecture partielle** :
-  un « non » pour l'envoi des bulletins de paie par courriel, dont les
-  fiches ne parlent pas ; un « oui » au report de la limite d'âge pour un
-  agent en congé de longue maladie, que la fiche exclut ; un « non » pour
-  le service civique, dont la fiche ne parle pas ; un
-  « oui » tiré d'« emploi différent » pour un autre établissement ; le
-  délai général de 15 jours donné quand la personne aidée est décédée, cas
-  où la fiche le ramène à 8 ;
-  « vous ne pouvez pas changer de médiateur », que la fiche ne dit pas ; le rachat
-  d'études faites en Espagne refusé, quand la fiche ouvre ce rachat aux
-  études faites dans l'Union européenne.
-- **Des réponses qui se contredisent** : une première phrase fausse, puis
-  la bonne règle (« la naissance ne donne pas droit à des jours
-  d'absence », puis les trois jours). Le juge s'arrête à la règle citée.
+- **Des calculs, des dates et des comparaisons**, la plupart des erreurs :
+  4 semaines de congés données « 20 jours » au lieu de 16 pour un agent à
+  4 jours par semaine ; le début du 19e mois décalé d'un mois. Chaque nombre
+  se retrouve dans la question ou la fiche, c'est le raisonnement qui est
+  faux, et aucun contrôle ne le voit.
+- **La règle d'un autre cas** : le délai d'un congé de formation donné pour
+  un congé de transition professionnelle ; la règle des fonctionnaires
+  appliquée à un contractuel quand seul le titre de la fiche le précise.
+- **Un « oui » ou un « non » tiré du silence** des documents ou d'une
+  lecture partielle.
+- **Des réponses qui se contredisent** : une première phrase fausse, puis la
+  bonne règle.
 
 Le juge est le même petit modèle que celui qui répond : il refait mal les
-calculs, et accepte une réponse dès que la phrase citée est la bonne, même
-quand la réponse en tire autre chose.
+calculs, et peut accepter une réponse parce que la phrase citée est la
+bonne, même quand la réponse en tire autre chose.
 
 ### Comment c'est mesuré
 
-Trois corpus, avec des questions d'agents annotées :
+Trois corpus, 1 361 questions annotées :
 
 - **fictif** : huit documents internes d'une commune (accueil des agents,
-  frais de déplacement, télétravail, congés, sécurité informatique, accueil
-  du public, protection des données, plan canicule), 33 passages, voir
+  congés, télétravail, sécurité informatique…), 33 passages, voir
   [`corpus/README.md`](corpus/README.md) ;
 - **réel** : 37 fiches pratiques de service-public.gouv.fr sur les congés et
   les conditions de travail dans la fonction publique (DILA, Licence
   Ouverte), 1 829 passages, voir
-  [`corpus/service-public/README.md`](corpus/service-public/README.md). Les
-  règles y diffèrent selon la fonction publique (État, territoriale,
-  hospitalière), et deux versions des mêmes règles coexistent : celles de
-  2026 et celles qui s'appliquent à partir du 1er janvier 2027 ;
-- **réel élargi** : 205 fiches de service-public.gouv.fr pour les agents
-  publics (dont les 37 précédentes), 10 638 passages, voir
+  [`corpus/service-public/README.md`](corpus/service-public/README.md) ;
+- **réel élargi** : 205 fiches pour les agents publics (dont les 37
+  précédentes), 10 638 passages, voir
   [`corpus/fonction-publique/README.md`](corpus/fonction-publique/README.md).
+  Les règles y diffèrent selon la fonction publique (État, territoriale,
+  hospitalière), et celles de 2026 côtoient celles de 2027.
 
-| Jeu | Questions (avec réponse / sans) | Versé dans le dépôt | Rôle aujourd'hui |
-|---|---|---|---|
-| `corpus/developpement/` | 40 (34 / 6) | avec le corpus | mise au point |
-| `corpus/controle/` | 21 (16 / 5) | après le gel du code (`ca44386`) | vu, mise au point |
-| `corpus/controle-2/` | 27 (21 / 6) | avant la vérification par citation (`036aaf6`) | vu, mise au point |
-| `corpus/controle-3/` | 34 (22 / 12) | avant le contrôle des mots (`4347ba6`) | vu, mise au point |
-| `corpus/controle-4/` | 36 (24 / 12) | avant le changement de modèle (`e557ba8`) | mesuré une fois (mistral-nemo, 2 décembre), vu |
-| `corpus/service-public/questions/developpement.jsonl` | 16 (12 / 4) | avec le corpus réel (`ed1d919`) | mise au point |
-| `corpus/service-public/questions/controle.jsonl` | 30 (22 / 8) | avant le changement de modèle (`ed1d919`) | mesuré une fois (mistral-nemo, 2 décembre), vu |
-| `corpus/service-public/questions/controle-2.jsonl` | 36 (26 / 10) | avant la correction suivante (`c9dca9d`) | **mesuré une fois** (départage du 4 décembre), vu |
-| `corpus/service-public/questions/controle-3.jsonl` | 30 (18 / 12) | avant le départage de deux modèles (`8baa2b1`) | **mesuré une fois** (départage du 4 décembre), vu |
-| `corpus/controle-5/` | 40 (24 / 16) | avant le départage de deux modèles (`8baa2b1`) | **mesuré une fois** (départage du 4 décembre), vu |
-| `corpus/fonction-publique/questions/developpement.jsonl` | 158 (89 / 69) | avec le corpus élargi, avant le commit de la prudence (`c92d3ce`) | mise au point de la prudence |
-| `corpus/fonction-publique/questions/controle.jsonl` | 195 (113 / 82) | avec le corpus élargi, avant le commit de la prudence (`c92d3ce`) | **mesuré une fois** (prudence, 4 décembre), vu |
-| `corpus/fonction-publique/questions/controle-2.jsonl` | 195 (113 / 82) | avant le commit du garde-fou « autre cas » (`8c05c66`) | **mesuré une fois** (garde-fou « autre cas », 4 décembre), vu |
-| `corpus/fonction-publique/questions/controle-3.jsonl` | 197 (115 / 82), dont 57 à calcul | avant le commit du contrôle des valeurs (`267af6f`) | **mesuré une fois** (contrôle des valeurs, 6 décembre), vu |
-| `corpus/fonction-publique/questions/controle-4.jsonl` | 193 (113 / 80), dont 56 à calcul | avant le commit du contrôle strict des valeurs (`08e6f07`) | **mesuré une fois pour la version actuelle**, vu |
-
-La règle : un jeu neuf est écrit par des rédacteurs qui ne voient ni le
-code ni les résultats, versé dans le dépôt avant le commit du changement
-qu'il mesure, puis mesuré une seule fois, code gelé. Le changement est
-souvent mis au point en même temps, sur les jeux déjà vus : l'ordre des
-commits garantit que le jeu n'a pas été retouché après coup, pas que le
-changement a été écrit après lui. Une fois vu, il ne sert
-plus qu'à la mise au point : un gain annoncé vaut pour un jeu que le
-changement n'a pas pu viser. Les modèles sont rechargés avant chaque jeu.
-Les questions sans réponse frôlent souvent un fait présent (le mariage de
-son fils, quand la fiche ne parle que du mariage de l'agent).
+**La règle des jeux neufs.** Un jeu neuf est écrit par des rédacteurs qui ne
+voient ni le code ni les résultats, versé dans le dépôt avant le commit du
+changement qu'il mesure, puis mesuré une seule fois, code gelé. Le
+changement est souvent mis au point en même temps, sur les jeux déjà vus :
+l'ordre des commits garantit que le jeu n'a pas été retouché après coup, pas
+que le changement a été écrit après lui. Une fois vu, il ne sert plus qu'à
+la mise au point. Les modèles sont rechargés avant chaque jeu. Les
+questions sans réponse frôlent souvent un fait présent (le mariage de son
+fils, quand la fiche ne parle que du mariage de l'agent). La liste des 16
+jeux est dans [HISTORIQUE.md](HISTORIQUE.md#les-jeux-de-questions).
 
 **Un comptage indulgent, d'où une relecture.** Chaque question porte des
 mots-clés : une réponse qui en contient un est comptée juste. C'est rapide
@@ -530,30 +370,20 @@ place.
 
 ### Ce qui a été essayé
 
-Le détail de chaque mesure est dans [HISTORIQUE.md](HISTORIQUE.md).
+Une vingtaine d'essais, retenus ou non, chacun avec ses chiffres :
+[tableau complet](HISTORIQUE.md#tous-les-essais-en-un-tableau).
 
-| Date | Changement | Mesure sur un jeu neuf | Décision |
-|---|---|---|---|
-| 26/11/2026 | Embeddings bge-m3 à la place de nomic-embed-text | passage utile transmis 16/16 au lieu de 12/16 (contrôle) | retenu |
-| 26/11/2026 | Ollama joint sur `127.0.0.1` au lieu de `localhost` | 0,5 s par question au lieu de 4,7 s (Windows essayait d'abord l'IPv6) | retenu |
-| 26/11/2026 | Vérification par citation | 18 réponses justes appuyées sur 21 (second contrôle) ; ne repère pas les réponses inventées, qui citent une phrase réelle | retenu |
-| 28/11/2026 | Contrôle des mots de la question | réponses erronées signalées 4/8 au lieu de 2/8, mais 5 réponses justes sur 13 signalées à tort (troisième contrôle) | non retenu, en option |
-| 02/12/2026 | mistral-nemo 12B à la place de mistral 7B, nouvelle consigne | réponses inventées 1/20 au lieu de 11/20 ; réponses justes 36/46 au lieu de 42/46 (contrôle 4 et corpus réel) | retenu |
-| 02/12/2026 | Fil des titres en tête des passages | corpus réel : bon passage en tête 14/22 au lieu de 19/22, réponses justes 14/22 au lieu de 16/22 | non retenu, en option |
-| 02/12/2026 | Contexte élargi : le modèle lit la section autour de chaque passage, ou son fil des titres | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, aucune variante ne fait mieux que le passage seul (127 à 129 réponses justes sur 151 au lieu de 129 ; 5 à 8 réponses inventées sur 53 au lieu de 2) | non retenu, en option |
-| 02/12/2026 | Citation avant la réponse, dans un seul échange | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, 145 réponses justes sur 151 au lieu de 129, mais 21 réponses inventées sur 53 au lieu de 2 ; même avec un champ « la citation couvre-t-elle le cas ? », 19 | non retenu, option de mesure |
-| 02/12/2026 | Recherche hybride (par les mots et par le sens), autres tailles de passages | pas mesuré sur le jeu neuf : sur le corpus réel, bon passage en tête 24 à 27 fois sur 34 en hybride, 22 ou 23 avec des passages de 350 ou 700 caractères, au lieu de 29 | non retenus |
-| 03/12/2026 | ministral-3 8B (Mistral, fin 2025) à la place de mistral-nemo | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, avec une phrase de consigne contre les « oui » ou « non » secs, 144 réponses justes sur 151 au lieu de 129, mais 8 réponses inventées sur 53 au lieu de 2 | non retenu |
-| 04/12/2026 | Consigne renforcée (pas de « oui » ou « non » sec, le silence des extraits ne vaut pas « non ») ; départage de ministral-3 8B avec cette consigne et de mistral-nemo | 106 questions neuves : ministral 52 réponses justes sur 68 au lieu de 36, mais 12 réponses inventées sur 38 au lieu de 4, et 22 erreurs au lieu de 15. Avec mistral-nemo, la consigne renforcée ajoute des refus (jeux vus) | mistral-nemo reste par défaut, le temps de corriger le détecteur de refus |
-| 04/12/2026 | Détecteur de refus strict : la phrase imposée seule, pas ses reformulations | pas de jeu neuf : corrige le comptage, et la page n'affiche plus comme un refus un « non » tiré du silence des documents | retenu |
-| 04/12/2026 | ministral-3 8B et la consigne renforcée par défaut, avec la prudence « couverture » (un second échange juge si la phrase citée justifie la réponse pour le cas posé) | 195 questions neuves sur 205 fiches : 4 erreurs au lieu de 53 (comptage automatique ; 5 après relecture), mais 45 réponses justes sur 113 au lieu de 79 | retenu ; `RAG_PRUDENCE=non` pour s'en passer |
-| 04/12/2026 | Redemander une phrase d'appui quand le modèle n'en cite pas, puis la juger | pas mesuré sur le jeu neuf : sur les jeux vus, 13 réponses justes de plus sur 219, mais une erreur de plus | non retenu |
-| 04/12/2026 | Garde-fou « autre cas » : réponse écartée quand la partie de fiche citée vise une autre fonction publique, un autre statut ou une autre année que la question | 195 questions neuves (fp-c2), après relecture : 10 erreurs au lieu de 12, 40 réponses correctes au lieu de 42 | retenu |
-| 04/12/2026 | Réponse redemandée quand une question ouverte (« combien », « quand ») reçoit un « oui » ou un « non » | même jeu, après relecture : 4 erreurs ajoutées (dates fausses, réponses inventées), 1 retirée, et 2 disparues d'une passe à l'autre ; au total 11 erreurs et 40 réponses correctes. Le gain vu sur les jeux vus venait de réponses nouvelles comptées par mots-clés seulement | non retenu |
-| 04/12/2026 | Consigne « calculs écrits », avec les calculs refaits par le code ; consigne « question ouverte » pour toutes les questions | pas mesuré sur le jeu neuf : sur les 663 questions vues, « calculs écrits » retire 5 erreurs mais 14 réponses justes, le code ne trouve aucun calcul faux de plus ; « question ouverte » ajoute 12 erreurs | non retenus |
-| 04/12/2026 | Comparaisons faites par le code (« 5 mois < 6 mois ») données au juge | pas mesuré sur le jeu neuf : sur les jeux vus, 2 erreurs de moins et 1 réponse juste de plus, avec des écarts dans les deux sens ; le juge accepte encore une note de 4 sur 20 traitée comme au-dessus d'un seuil de 5, la comparaison sous les yeux | non retenu |
-| 06/12/2026 | Contrôle des valeurs : réponse écartée quand une date ou une valeur chiffrée ne se retrouve ni dans la question ni dans les documents, et que le code ne sait pas la recalculer | 197 questions neuves centrées sur les calculs (fp-c3), après relecture : 4 réponses écartées dans sa passe, toutes fausses ou inventées ; sur les mêmes réponses que la version précédente, 8 erreurs au lieu de 9, aucune correcte perdue ; d'une passe à l'autre, 9 erreurs de chaque côté | retenu |
-| 10/12/2026 | Contrôle strict des valeurs : toute valeur calculée par le modèle (absente de la question et des documents) signalée ou écartée, même quand le code sait refaire le calcul | 193 questions neuves (fp-c4), après relecture, sur les mêmes réponses : `ecarter` retire 4 erreurs sur 13, mais 5 réponses correctes sur 38 ; `signaler` marque 10 réponses, dont 4 erreurs et 1 discutable | `signaler` retenu par défaut (choisi après la mesure) ; `ecarter` en option |
+- **Retenus** : bge-m3 à la place de nomic-embed-text ; ministral-3 8B, après
+  mistral 7B et mistral-nemo 12B ; la phrase d'appui ; la prudence, ses
+  garde-fous « autre cas » et « valeurs » ; la recherche par le sens et par
+  les mots ; le seuil sur l'avis du juge.
+- **Écartés, parce que la mesure ne suivait pas** : donner au modèle plus de
+  texte autour de chaque passage, ou six passages au lieu de quatre ; lui
+  faire citer avant de répondre ; reclasser les passages par le modèle ;
+  lui redemander une réponse ; lui donner les comparaisons déjà faites.
+- **Écarté puis repris** : la recherche par les mots et les titres, jugée
+  inutile le 2 décembre sur 34 questions, gagnante le 15 sur plus de 700,
+  sous une autre forme.
 
 ## Accessibilité
 
@@ -629,8 +459,8 @@ rag-local evaluer --embeddings bge-m3 --documents-evaluation corpus/service-publ
 rag-local evaluer --questions corpus/controle-4/questions.jsonl --embeddings bge-m3 --prudence non
 LLM_MODEL=mistral-nemo rag-local evaluer --questions corpus/controle-4/questions.jsonl --embeddings bge-m3 --consigne consignes/mistral-nemo.txt
 rag-local evaluer --questions corpus/controle-3/questions.jsonl --sans-appui   # sans la citation
-# Le quatrième jeu du corpus élargi, avec le détail des valeurs calculées
-rag-local evaluer --embeddings bge-m3 --documents-evaluation corpus/fonction-publique/documents   --questions corpus/fonction-publique/questions/controle-4.jsonl --details
+# Le dernier jeu du corpus élargi, avec le détail de chaque réponse
+rag-local evaluer --embeddings bge-m3 --documents-evaluation corpus/fonction-publique/documents   --questions corpus/fonction-publique/questions/controle-5.jsonl --details
 # Plusieurs jeux à la fois, et le contrôle seul sur les questions déplacées
 rag-local evaluer --embeddings bge-m3 --sans-reponses   --questions corpus/developpement/questions.jsonl,corpus/controle/questions.jsonl,corpus/controle-2/questions.jsonl   --deplacees corpus/developpement/deplacees.jsonl
 ```
@@ -668,7 +498,9 @@ Réglages par variables d'environnement : `LLM_MODEL` (défaut
 refuse plus souvent à tort mais invente moins sans prudence ; `mistral` pour
 le modèle 7B, plus léger mais qui invente davantage), `RAG_PRUDENCE`
 (`couverture` par défaut, `appui` ou `non`, voir [Fonctionnement](#fonctionnement)),
+`RAG_SEUIL_JUGE` (`0.7` par défaut ; `0.5` : l'avis du juge, sans seuil),
 `RAG_VALEURS_CALCULEES` (`signaler` par défaut, `accepter` ou `ecarter`),
+`RAG_RECHERCHE` (`combinee` par défaut, ou `sens`),
 `EMBED_MODEL` (défaut `bge-m3`), `OLLAMA_URL`, `RAG_DOCUMENTS`, `RAG_INDEX`,
 `RAG_CONTROLE_MOTS` et `RAG_EN_TETES` (`1` pour activer le contrôle des mots
 ou le fil des titres), `RAG_CONTEXTE` (nombre de caractères que le modèle
@@ -678,6 +510,8 @@ trois essais qui n'ont pas tenu, voir [HISTORIQUE.md](HISTORIQUE.md).
 consigne du programme par celle d'un fichier texte, pour essayer une
 variante sans toucher au code ; elle doit contenir la phrase de refus.
 Changer de modèle d'embeddings impose de réindexer ; le programme le signale.
+La façon de chercher est fixée à l'indexation : après un changement de
+`RAG_RECHERCHE`, relancer `rag-local indexer`.
 
 ## Stack
 
@@ -686,7 +520,7 @@ Changer de modèle d'embeddings impose de réindexer ; le programme le signale.
 | Serveur de modèles | Ollama | local, simple, tourne sur la carte graphique |
 | Modèle de langue | ministral-3 8B (quantifié, licence Apache 2.0) | répond juste bien plus souvent que mistral-nemo ; invente davantage sans garde-fou, d'où la prudence ; tient avec bge-m3 dans 10 Go de mémoire graphique |
 | Embeddings | bge-m3 | multilingue ; voir [HISTORIQUE.md](HISTORIQUE.md) |
-| Recherche | Python pur (cosinus) | 0,08 s pour 1 829 passages, environ 0,5 s pour 10 638 (vecteurs de 1 024 nombres) : au-delà, NumPy ou une base vectorielle |
+| Recherche | Python pur (cosinus et BM25) | 0,08 s pour 1 829 passages, environ 0,5 s pour 10 638 (vecteurs de 1 024 nombres) : au-delà, NumPy ou une base vectorielle |
 | API web | FastAPI, uvicorn | flux de réponse, dépôt de fichiers, peu de code |
 | Page | HTML, CSS, JavaScript sans framework | rien à télécharger, rien à compiler, fonctionne hors ligne |
 | Lecture PDF | pypdf | texte des PDF numériques |
@@ -712,7 +546,7 @@ gain n'a pas été mesuré ici.
 | Découverte | PC existant, sans carte graphique (16 Go de RAM) | — | 0 € | Fonctionne sur le processeur, mais nettement plus lent (non mesuré ici) |
 | Poste individuel | RTX 3060 12 Go | 12 Go | carte ~300–350 € · PC complet ~900–1 200 € *(estimation)* | Modèles 7–12B à l'aise |
 | Poste confortable | RTX 5060 Ti 16 Go | 16 Go | carte ~450–600 € · PC complet ~1 100–1 500 € *(estimation)* | Modèles 7–14B |
-| **Machine de test** | **RTX 3080 10 Go** | 10 Go | — | **Mesuré : environ 2 à 2,5 s par question en moyenne** (1,9 à 2,4 s sur les quatre jeux neufs), réponse, phrase d'appui et avis du juge compris (ministral-3 8B, réponses courtes) |
+| **Machine de test** | **RTX 3080 10 Go** | 10 Go | — | **Mesuré : 2,3 s par question en moyenne** sur le dernier jeu neuf, réponse, phrase d'appui et avis du juge compris (ministral-3 8B, réponses courtes) |
 | Petite équipe | RTX 3090 24 Go d'occasion | 24 Go | carte ~800–1 200 € d'occasion, très variable | Modèles 14–32B, plusieurs utilisateurs (avec un serveur adapté comme vLLM) |
 | Alternative silencieuse | Mac mini M4 Pro 48 Go | 48 Go unifiée | ~2 900–3 200 € | Gros modèles, faible consommation (non testé ici) |
 
@@ -726,32 +560,29 @@ serveur équipé de cartes professionnelles, sur devis.
 
 ## Limites
 
-- **Pas encore zéro erreur** : sur le dernier jeu neuf (fp-c4, centré sur
-  les calculs), 13 des 56 réponses affichées sont fausses ou inventées,
-  relecture faite, dont 7 calculs, dates ou comparaisons (voir les
-  [erreurs restantes](#erreurs-restantes)) ; sur les trois jeux neufs
-  précédents, 5, 10 et 9. 4 des 13 portent l'avertissement « valeur
-  calculée par le modèle ». La phrase d'appui et les passages affichés sont
-  là pour que l'agent vérifie avant de s'en servir.
-- **Beaucoup de refus quand la réponse est là** : avec la prudence, 64
-  questions sur 113 qui ont leur réponse reçoivent « Je ne trouve pas cette
-  information » sur le dernier jeu neuf ; pour 25 d'entre elles, le modèle
-  avait répondu juste (comptage automatique) et la prudence a écarté sa
-  réponse. La page montre alors la raison et les passages lus, où la
-  réponse se trouve souvent.
-- **La recherche, sur les vraies fiches** : sur le dernier jeu neuf, le
-  passage qui contient la réponse n'est parmi les 4 transmis que pour 76
-  questions sur 113 (75 sur 115, 90 et 83 sur 113 sur les trois
-  précédents) ; la même
-  règle écrite pour trois fonctions publiques, et pour 2026 puis 2027,
-  multiplie les passages presque identiques.
+- **Pas encore zéro erreur.** La relecture n'en trouve aucune sur les 47
+  réponses affichées du dernier jeu neuf, mais ce jeu est petit et compte peu
+  de calculs. Sur les deux jeux centrés sur les calculs (déjà vus), la même
+  version en laisse passer 21 sur 108 réponses affichées, au comptage
+  automatique. La phrase d'appui et les passages affichés sont là pour que l'agent
+  vérifie avant de s'en servir.
+- **Des refus quand la réponse est là** : 29 questions sur 76 qui ont leur
+  réponse reçoivent « Je ne trouve pas cette information » sur le dernier
+  jeu neuf ; pour 19 d'entre elles, le modèle avait répondu juste (comptage
+  automatique) et la prudence a écarté sa réponse. La page montre alors la
+  raison et les passages lus, où la réponse se trouve souvent.
+- **La recherche, sur les vraies fiches** : le passage qui contient la
+  réponse est parmi les 4 transmis pour 71 questions sur 76 du dernier jeu
+  neuf, mais 194 sur 228 des deux jeux de calculs ; la même règle écrite
+  pour trois fonctions publiques, et pour 2026 puis 2027, multiplie les
+  passages presque identiques.
 - **Le juge est le même petit modèle** : il écarte des réponses justes, en
   laisse passer quelques fausses, et ses verdicts varient un peu d'une
   passe à l'autre, malgré une température nulle.
 - **Les mesures notent les réponses par mots-clés**, un comptage
   indulgent : une réponse qui contient le bon chiffre dans une affirmation
   fausse peut être comptée juste. Les réponses gardées par la prudence ont
-  donc été relues une à une (voir [Résultats](#résultats-de-la-version-actuelle)).
+  donc été relues une à une (voir [Résultats](#résultats)).
 - **Les dates d'application** : quand une base contient l'ancienne et la
   nouvelle version d'une règle, le modèle peut appliquer la mauvaise ; un
   passage découpé ne dit plus à quelle période il se rapporte.
@@ -792,8 +623,8 @@ src/rag_local/
   config.py       réglages (variables d'environnement)
   documents.py    lecture des .txt, .md, .pdf et découpage en passages
   ollama.py       embeddings et réponse en flux via Ollama
-  index.py        index incrémental, recherche par similarité cosinus
-  lexical.py      recherche par les mots (BM25), essai de recherche hybride
+  index.py        index incrémental, recherche par le sens et par les mots
+  lexical.py      score des mots (BM25), et essai de fusion par les rangs
   reponse.py      consigne, refus reconnu, recherche, réponse, citation retrouvée,
                   prudence (juge de la phrase citée), contrôle des mots de la question
   calculs.py      dates et valeurs de la réponse retrouvées ou recalculées par le code
@@ -818,28 +649,24 @@ python -m pip install -e ".[dev]"
 python -m pytest --cov
 ```
 
-130 tests, sans GPU ni réseau : un faux client remplace Ollama. Ils couvrent
-l'index incrémental, le découpage (avec ou sans fil des titres), le
-contexte élargi autour des passages, la réponse « citation d'abord » lue au fil du JSON, la
-recherche par les mots (BM25) et sa fusion avec la recherche par le sens, le journal des mesures et du serveur, la
-conversion des fiches de service-public.gouv.fr, la recherche, la
-reconnaissance du refus, la prudence (réponse écartée sans appui, sur le
-silence des extraits, quand la phrase citée vise une autre fonction
-publique, un autre statut ou une autre année, quand une valeur de la
-réponse ne se retrouve pas et ne se recalcule pas (âge, date limite,
-pourcentage, conversion d'unités), ou sur l'avis du juge ; valeurs
-calculées par le modèle signalées ou écartées,
-jamais envoyée à la page), la
-recherche de la citation (recopie imparfaite, phrases non contiguës,
-citation introuvable ou illisible), le contrôle des mots (mots absents,
-expression inventée par le modèle, réponse illisible, désactivé par
-défaut), les mesures, l'API web
-(flux de réponse, dépôt de fichiers, noms de fichiers assainis),
-l'accessibilité de la page, la ligne de commande, et le contrat avec Ollama
-(requêtes d'embeddings par lots, lecture du flux de réponse, réponse
-contrainte par un schéma JSON, erreur signalée en cours de flux). La CI (Python 3.10 à 3.13) exécute aussi une
-analyse statique (pyflakes), une vérification des types (mypy) et exige au
-moins 85 % de couverture (96 % aujourd'hui).
+136 tests, sans GPU ni réseau : un faux client remplace Ollama. Ils
+couvrent :
+
+- l'index incrémental, le découpage et les deux recherches (par le sens,
+  par les mots) ;
+- la reconnaissance du refus et la recherche de la phrase citée (recopie
+  imparfaite, phrases non contiguës, citation introuvable) ;
+- chaque motif de la prudence : sans appui, silence des extraits, autre cas,
+  valeur non retrouvée, avis du juge et son seuil ; une réponse écartée
+  n'est jamais envoyée à la page ;
+- les mesures, la ligne de commande, l'API web (flux de réponse, dépôt de
+  fichiers, noms assainis), l'accessibilité de la page ;
+- le contrat avec Ollama : requêtes par lots, flux de réponse, schéma JSON,
+  erreur en cours de flux.
+
+La CI (Python 3.10 à 3.13) exécute aussi une analyse statique (pyflakes),
+une vérification des types (mypy) et exige au moins 85 % de couverture
+(97 % aujourd'hui).
 
 ## Projets liés
 

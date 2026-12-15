@@ -57,7 +57,7 @@ Les 37 fiches des dossiers N19978 et N431 sont identiques à celles de
 | `questions/controle-2.jsonl` | 195 questions (113 avec réponse, 82 sans), écrites après la mesure de `controle.jsonl` (voir plus bas), mesurées une seule fois, sur une configuration figée |
 | `questions/controle-3.jsonl` | 197 questions (115 avec réponse, dont 57 à calcul ; 82 sans, dont 19 où le calcul est impossible), centrées sur les calculs et les dates (voir plus bas), mesurées une seule fois, sur une configuration figée |
 | `questions/controle-4.jsonl` | 193 questions (113 avec réponse, dont 56 à calcul ; 80 sans, dont 20 où le calcul est impossible), écrites comme le troisième jeu (voir plus bas), mesurées une seule fois, sur une configuration figée |
-| `questions/controle-5.jsonl` | 113 questions (76 avec réponse, dont 12 à calcul ; 37 sans, dont 4 où le calcul est impossible), pour mesurer un changement de la recherche (voir plus bas) ; versé avant ce changement, à mesurer une seule fois par version |
+| `questions/controle-5.jsonl` | 113 questions (76 avec réponse, dont 12 à calcul ; 37 sans, dont 4 où le calcul est impossible), pour mesurer un changement de la recherche (voir plus bas) ; versé avant ce changement, mesuré une seule fois avec chacune des deux versions |
 
 Les deux premiers jeux ont été écrits le 4 décembre 2026, au format du corpus fictif
 (voir [`../README.md`](../README.md)). Les fiches ont été réparties en

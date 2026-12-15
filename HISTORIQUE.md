@@ -1,7 +1,7 @@
 # Historique des mesures
 
 Les résultats de la **version actuelle** sont dans le
-[README](README.md#résultats-de-la-version-actuelle). Ce fichier garde,
+[README](README.md#résultats). Ce fichier garde,
 du plus récent au plus ancien, les mesures des versions précédentes et des
 essais qui n'ont pas été retenus. Chaque chiffre vaut pour la version de
 l'époque : le modèle de langue, la consigne et les jeux de questions ont
@@ -9,6 +9,7 @@ changé depuis.
 
 | Date | Changement | Décision |
 |---|---|---|
+| 15 décembre 2026 | [Recherche combinée, juge avec seuil, cinquième jeu de contrôle](#15-décembre-2026--recherche-combinée-juge-avec-seuil-cinquième-jeu-de-contrôle) | recherche combinée et seuil du juge à 0,7 retenus |
 | 6 au 10 décembre 2026 | [Contrôle strict des valeurs calculées, quatrième jeu de contrôle](#6-au-10-décembre-2026--contrôle-strict-des-valeurs-calculées-quatrième-jeu-de-contrôle) | « signaler » retenu par défaut ; « écarter » en option |
 | 6 décembre 2026 (soir) | [Relecture indépendante des chiffres publiés](#6-décembre-2026-soir--relecture-indépendante-des-chiffres-publiés) | temps par question corrigé, règle des jeux neufs précisée |
 | 4 au 6 décembre 2026 | [Contrôle des valeurs, comparaisons données au juge, troisième jeu de contrôle](#4-au-6-décembre-2026--contrôle-des-valeurs-comparaisons-données-au-juge-troisième-jeu-de-contrôle) | contrôle des valeurs retenu ; comparaisons au juge non retenues |
@@ -24,6 +25,132 @@ changé depuis.
 | 28 novembre 2026 | [Contrôle des mots de la question](#28-novembre-2026--contrôle-des-mots-de-la-question) | non retenu, disponible en option |
 | 26 novembre 2026 | [Vérification par citation, mise au point](#26-novembre-2026--vérification-par-citation) | retenu |
 | 26 novembre 2026 | [bge-m3 à la place de nomic-embed-text ; réponses de mistral 7B](#26-novembre-2026--bge-m3-à-la-place-de-nomic-embed-text) | retenu |
+
+## 15 décembre 2026 : recherche combinée, juge avec seuil, cinquième jeu de contrôle
+
+Deux faiblesses visées, celles que les mesures précédentes montraient le
+mieux. La recherche : sur les 205 fiches, le passage qui contient la réponse
+n'était parmi les 4 transmis au modèle que pour deux questions sur trois
+(76 sur 113 sur fp-c4). Et le juge de la prudence, qui accepte des réponses
+dont il n'est pas sûr.
+
+**Recherche combinée** (`--recherche combinee`, `RAG_RECHERCHE`). Deux
+changements, sans appel au modèle de langue en plus :
+- le vecteur d'un passage est calculé sur le passage **précédé du fil de ses
+  titres** (« Décès d'un proche › Fonction publique hospitalière »). Le
+  modèle de langue, lui, lit toujours le passage seul ;
+- le score des **mots** communs avec la question (BM25, titres compris,
+  ramené entre 0 et 1) s'ajoute à la similarité, avec un poids de 0,15.
+
+**Ces deux idées avaient été écartées le 2 décembre.** Elles étaient alors
+mesurées sur 22 à 34 questions et 37 fiches : le fil des titres était aussi
+donné à lire au modèle, et les deux classements étaient fusionnés par les
+rangs, ce qui donne autant de poids à un bon qu'à un mauvais score. Sur 205
+fiches, où des dizaines de passages se ressemblent d'une fiche à l'autre,
+et avec des questions dix fois plus nombreuses, la conclusion s'inverse.
+Leçon : un essai écarté sur quelques dizaines de questions n'est pas une
+idée réfutée.
+
+Recherche seule, bon passage parmi les 4 premiers, jeux déjà vus. Le poids
+et la forme ont été réglés sur fp-dev, fp-c et fp-c2, puis vérifiés sur
+fp-c3 et fp-c4 :
+
+| Recherche | Réglage (fp-dev, fp-c, fp-c2) | Vérification (fp-c3, fp-c4) |
+|---|---|---|
+| Par le sens, passage seul (version précédente) | 74,6 % | 66,2 % |
+| **Combinée, titres compris** | **87,9 %** | **85,1 %** |
+
+**Juge avec seuil** (`--seuil-juge`, `RAG_SEUIL_JUGE`). Le juge répond
+« oui » ou « non » ; il tient pourtant ce « oui » pour plus ou moins
+probable. Ollama donne la probabilité de chaque mot écrit : on lit celle du
+« oui » face au « non », dans le même échange, sans coût de plus, et la
+réponse n'est affichée qu'à partir d'un seuil. Réglage sur les 14 jeux déjà
+vus hors fp-dev, avec la recherche combinée. Comptage automatique, réponses
+justes / erreurs (fausses et inventées) :
+
+| Configuration | 10 petits jeux (219 questions avec réponse, 91 sans) | fp-c et fp-c2 (226, 164) | fp-c3 et fp-c4, calculs (228, 162) | Ensemble (673, 417) |
+|---|---|---|---|---|
+| Version précédente | 151 / 5 | 87 / 12 | 73 / 25 | 311 / 42 |
+| Recherche combinée, juge sans seuil | 153 / 6 | 125 / 18 | 98 / 32 | 376 / 56 |
+| … seuil 0,6 | 151 / 5 | 123 / 16 | 91 / 26 | 365 / 47 |
+| **… seuil 0,7 (retenu)** | **145 / 5** | **116 / 9** | **87 / 21** | **348 / 35** |
+| … seuil 0,8 | 131 / 5 | 108 / 6 | 78 / 19 | 317 / 30 |
+| … seuil 0,9 | 108 / 3 | 88 / 4 | 61 / 13 | 257 / 20 |
+
+La meilleure recherche, seule, donne plus de réponses justes **et** plus
+d'erreurs : le modèle répond plus souvent. Le seuil rend une partie du gain
+pour repasser sous le nombre d'erreurs d'avant. Réglé d'abord sur fp-c et
+fp-c2 seulement, il valait 0,8 ; sur les autres jeux, ce seuil écarte 23
+réponses justes pour 2 erreurs de moins que 0,7, et sur les petits corpus il
+n'en retire aucune. `RAG_SEUIL_JUGE=0.8` reste possible pour qui préfère se
+taire plus souvent.
+
+**Mesure sur un jeu neuf** `fp-c5` (113 questions sur les 205 fiches, 76
+avec réponse et 37 sans ; voir
+[`corpus/fonction-publique/README.md`](corpus/fonction-publique/README.md#cinquième-jeu-de-contrôle)).
+Jeu versé au commit `c09b903`, code gelé au commit suivant, `f226899`.
+Chaque version a été mesurée une seule fois, sur les mêmes questions.
+Comptage automatique :
+
+| Configuration | Bon passage en tête | Parmi les 4 transmis | Réponses justes | Refus à tort | Réponses fausses | Réponses inventées | Temps par question |
+|---|---|---|---|---|---|---|---|
+| Version précédente (code de `c09b903`) | 41/76 | 58/76 | 37/76 | 39 | 0 | 1/37 | 2,0 s |
+| **Recherche combinée, seuil 0,7** (`f226899`) | **54/76** | **71/76** | **47/76** | **29** | **0** | **0/37** | 2,3 s |
+
+Question par question, la nouvelle version gagne 16 réponses justes et en
+perd 6.
+
+Relecture des réponses affichées, fiche à l'appui, les deux versions mêlées
+et sans dire laquelle avait écrit quoi :
+
+| Configuration | Affichées | Correctes | Fausses | Inventées | Discutables |
+|---|---|---|---|---|---|
+| Version précédente | 38 | 34 | 0 | 1 | 3 |
+| **Version actuelle** | **47** | **45** | **0** | **0** | **2** |
+
+La réponse inventée de la version précédente déduit de « n'est soumis à
+aucune cotisation » que le forfait télétravail n'est pas imposable, ce que
+la fiche ne dit pas. Les deux discutables de la version actuelle répondent
+juste à la question, puis ajoutent un détail faux ou trop large : une date
+limite donnée au 11 mars au lieu du 12, une règle étendue à « toute demande ».
+
+**Ce que le seuil change ici : presque rien.** Sur fp-c5, sans seuil, le
+juge aurait laissé passer une réponse juste de plus et aucune erreur. Le
+gain vient de la recherche. Le seuil sert sur les jeux où le juge se
+trompe, ceux de calculs surtout.
+
+**Ce que ce résultat ne dit pas.** Aucune erreur sur 47 réponses n'est pas
+une garantie : avec si peu de réponses, le vrai taux d'erreur peut encore
+aller jusqu'à 6 % environ. Et le jeu compte peu de calculs (12 questions) :
+sur fp-c3 et fp-c4, déjà vus, la même version laisse passer 21 erreurs.
+
+**Décision** : recherche combinée et seuil à 0,7 par défaut. Reproduire la
+version précédente : `RAG_RECHERCHE=sens RAG_SEUIL_JUGE=0.5`, après
+`rag-local indexer`.
+
+**Essayé sur les jeux vus et écarté** :
+- **Le fil des titres donné aussi à lire au modèle** : sur fp-c, 68 réponses
+  justes au lieu de 65, mais 14 erreurs au lieu de 11.
+- **La phrase d'appui désignée par son numéro**, au lieu d'être recopiée :
+  11 réponses justes de plus, 7 erreurs de plus. Recopier la phrase est une
+  épreuve en soi : une réponse mal fondée trouve moins souvent une phrase à
+  recopier.
+- **Deux juges de plus** (l'un compare l'objet de la question et celui de la
+  réponse, l'autre relit tous les extraits) : 109 réponses justes et 2
+  erreurs, ou 117 et 6, sur les mêmes questions, mais deux échanges de plus
+  par réponse, et un réglage qui ne repose que sur 18 erreurs.
+- **Un reclassement des passages par le modèle de langue** : ministral
+  choisit 4 des 10 premiers passages. Le bon passage est transmis 91,7 % et 91,2 % du temps au
+  lieu de 87,9 % et 85,1 %, pour 0,9 s de plus par question.
+- **Six passages au lieu de quatre** : le bon passage est transmis plus
+  souvent (91,7 % au lieu de 87,9 % sur fp-dev, fp-c et fp-c2), mais le modèle
+  répond moins bien : 105 réponses justes et 8 erreurs sur fp-c et fp-c2, au
+  lieu de 108 et 6.
+- **Des règles sans modèle** : écarter une réponse sans valeur à une question
+  qui en demande une (1 erreur retirée sur 18), écarter une réponse quand un
+  sigle de la question manque à la partie citée (1 erreur), écarter un
+  « Non » à une question ouverte (6 erreurs, mais 22 réponses justes :
+  « Non, vous devez… » commence souvent une bonne réponse).
 
 ## 6 au 10 décembre 2026 : contrôle strict des valeurs calculées, quatrième jeu de contrôle
 
@@ -1185,3 +1312,110 @@ plus 0,6 seconde pour la vérification par citation.
   sont ceux de la canicule). C'est la principale limite de l'outil.
 - **bge-m3 est gardé par défaut** : manquer 11 réponses sur 71 qui sont
   dans les documents rend l'outil inutile pour l'agent.
+
+## Les jeux de questions
+
+| Jeu | Questions (avec réponse / sans) | Versé dans le dépôt | Rôle aujourd'hui |
+|---|---|---|---|
+| `corpus/developpement/` | 40 (34 / 6) | avec le corpus | mise au point |
+| `corpus/controle/` | 21 (16 / 5) | après le gel du code (`ca44386`) | vu, mise au point |
+| `corpus/controle-2/` | 27 (21 / 6) | avant la vérification par citation (`036aaf6`) | vu, mise au point |
+| `corpus/controle-3/` | 34 (22 / 12) | avant le contrôle des mots (`4347ba6`) | vu, mise au point |
+| `corpus/controle-4/` | 36 (24 / 12) | avant le changement de modèle (`e557ba8`) | mesuré une fois (mistral-nemo, 2 décembre), vu |
+| `corpus/service-public/questions/developpement.jsonl` | 16 (12 / 4) | avec le corpus réel (`ed1d919`) | mise au point |
+| `corpus/service-public/questions/controle.jsonl` | 30 (22 / 8) | avant le changement de modèle (`ed1d919`) | mesuré une fois (mistral-nemo, 2 décembre), vu |
+| `corpus/service-public/questions/controle-2.jsonl` | 36 (26 / 10) | avant la correction suivante (`c9dca9d`) | **mesuré une fois** (départage du 4 décembre), vu |
+| `corpus/service-public/questions/controle-3.jsonl` | 30 (18 / 12) | avant le départage de deux modèles (`8baa2b1`) | **mesuré une fois** (départage du 4 décembre), vu |
+| `corpus/controle-5/` | 40 (24 / 16) | avant le départage de deux modèles (`8baa2b1`) | **mesuré une fois** (départage du 4 décembre), vu |
+| `corpus/fonction-publique/questions/developpement.jsonl` | 158 (89 / 69) | avec le corpus élargi, avant le commit de la prudence (`c92d3ce`) | mise au point de la prudence |
+| `corpus/fonction-publique/questions/controle.jsonl` | 195 (113 / 82) | avec le corpus élargi, avant le commit de la prudence (`c92d3ce`) | **mesuré une fois** (prudence, 4 décembre), vu |
+| `corpus/fonction-publique/questions/controle-2.jsonl` | 195 (113 / 82) | avant le commit du garde-fou « autre cas » (`8c05c66`) | **mesuré une fois** (garde-fou « autre cas », 4 décembre), vu |
+| `corpus/fonction-publique/questions/controle-3.jsonl` | 197 (115 / 82), dont 57 à calcul | avant le commit du contrôle des valeurs (`267af6f`) | **mesuré une fois** (contrôle des valeurs, 6 décembre), vu |
+| `corpus/fonction-publique/questions/controle-4.jsonl` | 193 (113 / 80), dont 56 à calcul | avant le commit du contrôle strict des valeurs (`08e6f07`) | **mesuré une fois** (contrôle strict des valeurs, 10 décembre), vu |
+| `corpus/fonction-publique/questions/controle-5.jsonl` | 113 (76 / 37), dont 12 à calcul | avant le commit de la recherche combinée et du seuil du juge (`c09b903`) | **mesuré une fois** (15 décembre), vu |
+
+## Tous les essais, en un tableau
+
+| Date | Changement | Mesure sur un jeu neuf | Décision |
+|---|---|---|---|
+| 26/11/2026 | Embeddings bge-m3 à la place de nomic-embed-text | passage utile transmis 16/16 au lieu de 12/16 (contrôle) | retenu |
+| 26/11/2026 | Ollama joint sur `127.0.0.1` au lieu de `localhost` | 0,5 s par question au lieu de 4,7 s (Windows essayait d'abord l'IPv6) | retenu |
+| 26/11/2026 | Vérification par citation | 18 réponses justes appuyées sur 21 (second contrôle) ; ne repère pas les réponses inventées, qui citent une phrase réelle | retenu |
+| 28/11/2026 | Contrôle des mots de la question | réponses erronées signalées 4/8 au lieu de 2/8, mais 5 réponses justes sur 13 signalées à tort (troisième contrôle) | non retenu, en option |
+| 02/12/2026 | mistral-nemo 12B à la place de mistral 7B, nouvelle consigne | réponses inventées 1/20 au lieu de 11/20 ; réponses justes 36/46 au lieu de 42/46 (contrôle 4 et corpus réel) | retenu |
+| 02/12/2026 | Fil des titres en tête des passages | corpus réel : bon passage en tête 14/22 au lieu de 19/22, réponses justes 14/22 au lieu de 16/22 | non retenu, en option |
+| 02/12/2026 | Contexte élargi : le modèle lit la section autour de chaque passage, ou son fil des titres | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, aucune variante ne fait mieux que le passage seul (127 à 129 réponses justes sur 151 au lieu de 129 ; 5 à 8 réponses inventées sur 53 au lieu de 2) | non retenu, en option |
+| 02/12/2026 | Citation avant la réponse, dans un seul échange | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, 145 réponses justes sur 151 au lieu de 129, mais 21 réponses inventées sur 53 au lieu de 2 ; même avec un champ « la citation couvre-t-elle le cas ? », 19 | non retenu, option de mesure |
+| 02/12/2026 | Recherche hybride (par les mots et par le sens), autres tailles de passages | pas mesuré sur le jeu neuf : sur le corpus réel, bon passage en tête 24 à 27 fois sur 34 en hybride, 22 ou 23 avec des passages de 350 ou 700 caractères, au lieu de 29 | non retenus |
+| 03/12/2026 | ministral-3 8B (Mistral, fin 2025) à la place de mistral-nemo | pas mesuré sur le jeu neuf : sur les 204 questions déjà vues, avec une phrase de consigne contre les « oui » ou « non » secs, 144 réponses justes sur 151 au lieu de 129, mais 8 réponses inventées sur 53 au lieu de 2 | non retenu |
+| 04/12/2026 | Consigne renforcée (pas de « oui » ou « non » sec, le silence des extraits ne vaut pas « non ») ; départage de ministral-3 8B avec cette consigne et de mistral-nemo | 106 questions neuves : ministral 52 réponses justes sur 68 au lieu de 36, mais 12 réponses inventées sur 38 au lieu de 4, et 22 erreurs au lieu de 15. Avec mistral-nemo, la consigne renforcée ajoute des refus (jeux vus) | mistral-nemo reste par défaut, le temps de corriger le détecteur de refus |
+| 04/12/2026 | Détecteur de refus strict : la phrase imposée seule, pas ses reformulations | pas de jeu neuf : corrige le comptage, et la page n'affiche plus comme un refus un « non » tiré du silence des documents | retenu |
+| 04/12/2026 | ministral-3 8B et la consigne renforcée par défaut, avec la prudence « couverture » (un second échange juge si la phrase citée justifie la réponse pour le cas posé) | 195 questions neuves sur 205 fiches : 4 erreurs au lieu de 53 (comptage automatique ; 5 après relecture), mais 45 réponses justes sur 113 au lieu de 79 | retenu ; `RAG_PRUDENCE=non` pour s'en passer |
+| 04/12/2026 | Redemander une phrase d'appui quand le modèle n'en cite pas, puis la juger | pas mesuré sur le jeu neuf : sur les jeux vus, 13 réponses justes de plus sur 219, mais une erreur de plus | non retenu |
+| 04/12/2026 | Garde-fou « autre cas » : réponse écartée quand la partie de fiche citée vise une autre fonction publique, un autre statut ou une autre année que la question | 195 questions neuves (fp-c2), après relecture : 10 erreurs au lieu de 12, 40 réponses correctes au lieu de 42 | retenu |
+| 04/12/2026 | Réponse redemandée quand une question ouverte (« combien », « quand ») reçoit un « oui » ou un « non » | même jeu, après relecture : 4 erreurs ajoutées (dates fausses, réponses inventées), 1 retirée, et 2 disparues d'une passe à l'autre ; au total 11 erreurs et 40 réponses correctes. Le gain vu sur les jeux vus venait de réponses nouvelles comptées par mots-clés seulement | non retenu |
+| 04/12/2026 | Consigne « calculs écrits », avec les calculs refaits par le code ; consigne « question ouverte » pour toutes les questions | pas mesuré sur le jeu neuf : sur les 663 questions vues, « calculs écrits » retire 5 erreurs mais 14 réponses justes, le code ne trouve aucun calcul faux de plus ; « question ouverte » ajoute 12 erreurs | non retenus |
+| 04/12/2026 | Comparaisons faites par le code (« 5 mois < 6 mois ») données au juge | pas mesuré sur le jeu neuf : sur les jeux vus, 2 erreurs de moins et 1 réponse juste de plus, avec des écarts dans les deux sens ; le juge accepte encore une note de 4 sur 20 traitée comme au-dessus d'un seuil de 5, la comparaison sous les yeux | non retenu |
+| 06/12/2026 | Contrôle des valeurs : réponse écartée quand une date ou une valeur chiffrée ne se retrouve ni dans la question ni dans les documents, et que le code ne sait pas la recalculer | 197 questions neuves centrées sur les calculs (fp-c3), après relecture : 4 réponses écartées dans sa passe, toutes fausses ou inventées ; sur les mêmes réponses que la version précédente, 8 erreurs au lieu de 9, aucune correcte perdue ; d'une passe à l'autre, 9 erreurs de chaque côté | retenu |
+| 10/12/2026 | Contrôle strict des valeurs : toute valeur calculée par le modèle (absente de la question et des documents) signalée ou écartée, même quand le code sait refaire le calcul | 193 questions neuves (fp-c4), après relecture, sur les mêmes réponses : `ecarter` retire 4 erreurs sur 13, mais 5 réponses correctes sur 38 ; `signaler` marque 10 réponses, dont 4 erreurs et 1 discutable | `signaler` retenu par défaut (choisi après la mesure) ; `ecarter` en option |
+| 15/12/2026 | Recherche par le sens et par les mots, titres compris dans le vecteur du passage ; réponse affichée seulement si le juge dit « oui » à 70 % au moins | 113 questions neuves (fp-c5) : bon passage transmis 71/76 au lieu de 58/76, 47 réponses justes au lieu de 37 ; après relecture, aucune erreur sur 47 réponses affichées au lieu d'une sur 38 | retenu |
+
+## Erreurs relevées jusqu'au 10 décembre 2026
+
+Relevé des versions précédentes ; « le dernier jeu neuf » est ici fp-c4.
+
+Les erreurs que la prudence laisse passer, sur les jeux neufs et sur les
+jeux vus, après relecture :
+
+- **Des calculs, des dates et des comparaisons** : 7 des 8 réponses
+  fausses du dernier jeu neuf, 6 des 7 du précédent. Sur fp-c4 : 4
+  semaines de congés reportables données « 20 jours » au lieu de 16 pour un
+  agent à 4 jours par semaine ; 5 représentants du personnel, puis 4,
+  annoncés pour 87 agents au lieu de 3 ; une indemnité de départ comptée sur 24
+  années au lieu de 19 ; la date de réception d'une décision donnée au lieu
+  du premier jour du mois suivant ; deux conditions de ressources lues
+  comme cumulatives, quand l'une suffit. L'avertissement sur les valeurs
+  calculées n'en marque que 3 sur 7. Sur fp-c3 : le début du 19e mois après une entrée le
+  1er septembre 2026 donné « 1er avril 2028 » au lieu du 1er mars ; une
+  date décalée d'un mois de la même façon ; 7 × 1,25 % donnés « 7,5 % » au
+  lieu de 8,75 % ; 60 % de 15 jours donnés « 4 jours » au lieu de 9 ;
+  22 semaines et 32 jours donnés « 156 jours » au lieu de 186 ; un apprenti de 20 ans
+  traité comme au-delà d'une limite d'âge qu'il n'atteint pas. Le contrôle
+  des valeurs ne les voit pas : chaque nombre de la réponse se retrouve à
+  partir de ceux de la question et de la fiche, c'est le raisonnement qui
+  est faux. Sur les jeux précédents : 60 ans moins le tiers de 18 ans
+  donnés « 52 ans » au lieu de 54 (que le contrôle écarte désormais) ;
+  5 mois d'ancienneté comptés « supérieurs à 6 mois » ; une note de 4 sur
+  20 jugée non éliminatoire, quand la règle citée élimine sous 5.
+- **La règle d'un autre cas** : le délai de réponse à un congé de
+  formation (30 jours) appliqué à un congé de transition professionnelle
+  (2 mois) ; la durée d'assurance de la catégorie sédentaire donnée pour un
+  emploi en catégorie active ; le plafond de prime d'un autre corps
+  appliqué à un adjoint administratif ; la durée de validité d'une liste
+  d'aptitude de concours appliquée aux emplois réservés ; le délai de l'agent qui reçoit un don de
+  jours appliqué à celui qui donne ; le taux de cotisation salariale donné pour
+  celui de l'employeur ; un délai pris au contrôle des départs vers le
+  privé ; la règle des fonctionnaires appliquée à un contractuel (le
+  garde-fou « autre cas » ne lit le statut que dans les titres des parties
+  d'une fiche, pas dans son titre) ; sur les jeux vus, la règle des emplois
+  sédentaires pour un égoutier. Le garde-fou écarte désormais la visite de
+  l'État donnée à un infirmier hospitalier, ou la règle de 2027 appliquée à
+  un décès d'octobre 2026.
+- **Un « oui » ou un « non » tiré du silence ou d'une lecture partielle** :
+  un « non » pour l'envoi des bulletins de paie par courriel, dont les
+  fiches ne parlent pas ; un « oui » au report de la limite d'âge pour un
+  agent en congé de longue maladie, que la fiche exclut ; un « non » pour
+  le service civique, dont la fiche ne parle pas ; un
+  « oui » tiré d'« emploi différent » pour un autre établissement ; le
+  délai général de 15 jours donné quand la personne aidée est décédée, cas
+  où la fiche le ramène à 8 ;
+  « vous ne pouvez pas changer de médiateur », que la fiche ne dit pas ; le rachat
+  d'études faites en Espagne refusé, quand la fiche ouvre ce rachat aux
+  études faites dans l'Union européenne.
+- **Des réponses qui se contredisent** : une première phrase fausse, puis
+  la bonne règle (« la naissance ne donne pas droit à des jours
+  d'absence », puis les trois jours). Le juge s'arrête à la règle citée.
+
+Le juge est le même petit modèle que celui qui répond : il refait mal les
+calculs, et accepte une réponse dès que la phrase citée est la bonne, même
+quand la réponse en tire autre chose.
